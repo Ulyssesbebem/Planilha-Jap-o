@@ -5,7 +5,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Planilha"
+        android:label="Planilha Japão"
         android:theme="@style/Tema"
         android:supportsRtl="true">
 
