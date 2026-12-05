@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1e6b45">
+<title>Planilha</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --verde: #1e6b45; --verde2: #2a8a5b; --verdeclaro: #e3f2ea;
+    --borda: #d6d9de; --cab: #f1f3f5; --texto: #1b1f24; --suave: #6b7280;
+    --sel: rgba(30, 107, 69, .13); --larg-cab: 38px; --alt: 32px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: #fff; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+  /* topo */
+  #topo { display: flex; align-items: center; gap: 4px; padding: 6px 6px; background: var(--verde); color: #fff; flex: none; }
+  #topo button { min-width: 40px; height: 40px; border-radius: 10px; font-size: 20px; display: grid; place-items: center; }
+  #topo button:active { background: rgba(255,255,255,.18); }
+  #topo button:disabled { opacity: .35; }
+  #nomePasta { flex: 1; min-width: 0; text-align: left; font-size: 17px !important; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-items: start; padding: 0 6px; }
+  #salvo { font-size: 11px; opacity: .75; margin-right: 4px; white-space: nowrap; }
+
+  /* barra de fórmula */
+  #barraFormula { display: flex; align-items: center; gap: 6px; padding: 6px; border-bottom: 1px solid var(--borda); background: #fff; flex: none; }
+  #nomeCel { min-width: 54px; height: 38px; border: 1px solid var(--borda); border-radius: 8px; font-weight: 600; font-size: 14px; color: var(--verde); padding: 0 6px; }
+  #entrada { flex: 1; min-width: 0; height: 38px; border: 1px solid var(--borda); border-radius: 8px; padding: 0 10px; font-size: 16px; outline: none; font-family: inherit; }
+  #entrada:focus { border-color: var(--verde); box-shadow: 0 0 0 2px var(--verdeclaro); }
+  .bf { width: 38px; height: 38px; border-radius: 8px; font-size: 19px; display: none; place-items: center; }
+  body.editando .bf { display: grid; }
+  #ok { background: var(--verde); color: #fff; }
+  #cancela { background: #eef0f2; }
+
+  /* ferramentas */
+  #ferramentas, #atalhos { display: flex; gap: 4px; padding: 5px 6px; overflow-x: auto; flex: none; border-bottom: 1px solid var(--borda); background: #fafbfc; scrollbar-width: none; }
+  #ferramentas::-webkit-scrollbar, #atalhos::-webkit-scrollbar { display: none; }
+  .fer { flex: none; min-width: 46px; height: 44px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 17px; line-height: 1; padding: 0 6px; }
+  .fer small { font-size: 10px; color: var(--suave); margin-top: 3px; white-space: nowrap; }
+  .fer:active { background: #e6e9ec; }
+  .fer.ligado { background: var(--verdeclaro); color: var(--verde); }
+  .fer.ligado small { color: var(--verde); }
+  .sepf { width: 1px; background: var(--borda); margin: 6px 2px; flex: none; }
+  #atalhos { display: none; background: #eef6f1; }
+  body.formula #atalhos { display: flex; }
+  #atalhos button { flex: none; height: 36px; min-width: 40px; padding: 0 10px; border-radius: 8px; background: #fff; border: 1px solid #cfe3d7; font-size: 15px; font-weight: 600; color: var(--verde); }
+  #atalhos button:active { background: var(--verdeclaro); }
+
+  /* grade */
+  #grade { flex: 1; overflow: auto; position: relative; background: #fff; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 14px; }
+  th, td { height: var(--alt); border-right: 1px solid var(--borda); border-bottom: 1px solid var(--borda); padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  thead th { position: sticky; top: 0; background: var(--cab); z-index: 2; font-weight: 600; font-size: 12px; color: var(--suave); text-align: center; height: 26px; }
+  tbody th { position: sticky; left: 0; background: var(--cab); z-index: 1; font-weight: 600; font-size: 12px; color: var(--suave); text-align: center; padding: 0; }
+  thead th.canto { left: 0; z-index: 3; }
+  th.marcado { background: #d4e9dc; color: var(--verde); }
+  td { background: #fff; user-select: none; -webkit-user-select: none; }
+  td.n { text-align: right; }
+  td.erro { color: #c0392b; text-align: center; }
+  td.al-l { text-align: left; } td.al-c { text-align: center; } td.al-r { text-align: right; }
+  td.b { font-weight: 700; }
+  td.sel { background-image: linear-gradient(var(--sel), var(--sel)); }
+  td.ativa { outline: 2px solid var(--verde); outline-offset: -2px; }
+  td.refd { outline: 2px dashed #2f6fd6; outline-offset: -2px; }
+  tr.fixa td, tr.fixa th { position: sticky; top: 26px; z-index: 1; box-shadow: 0 1px 0 var(--verde); }
+  tr.fixa th { z-index: 2; }
+  .addCol { color: var(--verde); font-size: 16px !important; }
+  #maisLinhas { margin: 10px 0 30px 46px; padding: 10px 16px; border-radius: 10px; background: var(--verdeclaro); color: var(--verde); font-weight: 600; font-size: 14px; }
+
+  /* status e abas */
+  #status { flex: none; font-size: 12.5px; color: var(--suave); padding: 4px 10px; border-top: 1px solid var(--borda); background: #fafbfc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 24px; }
+  #status b { color: var(--texto); font-weight: 600; }
+  #abas { flex: none; display: flex; gap: 4px; padding: 5px 6px 7px; overflow-x: auto; background: #eef0f2; scrollbar-width: none; }
+  #abas::-webkit-scrollbar { display: none; }
+  .aba { flex: none; height: 36px; padding: 0 14px; border-radius: 9px; background: #fff; font-size: 14px; border: 1px solid var(--borda); color: var(--suave); }
+  .aba.ativa { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 600; }
+  #novaAba { width: 40px; padding: 0; font-size: 20px; color: var(--verde); }
+
+  /* janelas */
+  #fundo { position: fixed; inset: 0; background: rgba(15, 20, 25, .45); display: none; z-index: 20; align-items: flex-end; justify-content: center; }
+  #fundo.aberto { display: flex; }
+  #janela { background: #fff; width: 100%; max-width: 520px; max-height: 85%; overflow: auto; border-radius: 18px 18px 0 0; padding: 16px 16px 20px; box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
+  #janela h3 { margin: 2px 0 12px; font-size: 17px; }
+  #janela p { margin: 6px 0 12px; color: var(--suave); font-size: 14px; line-height: 1.4; }
+  #janela input[type=text], #janela input[type=number] { width: 100%; height: 46px; border: 1px solid var(--borda); border-radius: 10px; padding: 0 12px; font-size: 16px; outline: none; }
+  #janela input:focus { border-color: var(--verde); }
+  .acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .btn { height: 44px; padding: 0 18px; border-radius: 10px; font-weight: 600; font-size: 15px; background: #eef0f2; }
+  .btn.pri { background: var(--verde); color: #fff; }
+  .btn.perigo { background: #fdecea; color: #b3261e; }
+  .item { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 8px; border-radius: 10px; font-size: 15.5px; }
+  .item:active { background: #f0f2f4; }
+  .item .ic { width: 28px; text-align: center; font-size: 19px; }
+  .item .sub { display: block; font-size: 12px; color: var(--suave); margin-top: 2px; }
+  .item.atual { background: var(--verdeclaro); }
+  .linhaPasta { display: flex; align-items: center; gap: 4px; }
+  .linhaPasta .item { flex: 1; }
+  .linhaPasta .mini { width: 42px; height: 42px; border-radius: 10px; font-size: 17px; color: var(--suave); }
+  .cores { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .cor { height: 48px; border-radius: 12px; border: 1px solid var(--borda); font-size: 13px; }
+  .ajuda code { background: #f1f3f5; padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+  .ajuda li { margin: 6px 0; font-size: 14px; line-height: 1.35; }
+  .ajuda ul { padding-left: 18px; margin: 6px 0 12px; }
+  #aviso { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #23272c; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; max-width: 90%; text-align: center; }
+  #aviso.vis { opacity: 1; }
+  input[type=range] { width: 100%; accent-color: var(--verde); }
+</style>
+</head>
+<body>
+  <header id="topo">
+    <button id="btMenu" aria-label="Menu">☰</button>
+    <button id="nomePasta">Planilha</button>
+    <span id="salvo"></span>
+    <button id="btDesfazer" aria-label="Desfazer">↶</button>
+    <button id="btRefazer" aria-label="Refazer">↷</button>
+  </header>
+
+  <div id="barraFormula">
+    <button id="nomeCel">A1</button>
+    <input id="entrada" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="next" placeholder="Toque aqui para digitar">
+    <button class="bf" id="cancela" aria-label="Cancelar">✕</button>
+    <button class="bf" id="ok" aria-label="Confirmar">✓</button>
+  </div>
+
+  <div id="atalhos">
+    <button data-ins="=">=</button>
+    <button data-ins="SOMA(">SOMA</button>
+    <button data-ins=";">;</button>
+    <button data-ins=":">:</button>
+    <button data-ins="(">(</button>
+    <button data-ins=")">)</button>
+    <button data-ins="+">+</button>
+    <button data-ins="-">−</button>
+    <button data-ins="*">×</button>
+    <button data-ins="/">÷</button>
+    <button data-ins="&quot;">"</button>
+    <button data-ins="&lt;">&lt;</button>
+    <button data-ins="&gt;">&gt;</button>
+    <button data-ins="SE(">SE</button>
+    <button data-ins="PROCV(">PROCV</button>
+    <button data-ins="MÉDIA(">MÉDIA</button>
+    <button data-ins="CONT.SE(">CONT.SE</button>
+    <button data-ins="SOMASE(">SOMASE</button>
+    <button data-ins="$">$</button>
+    <button id="maisFuncoes">fx…</button>
+  </div>
+
+  <div id="ferramentas">
+    <button class="fer" id="fSoma">Σ<small>AutoSoma</small></button>
+    <button class="fer" id="fIntervalo">⬚<small>Intervalo</small></button>
+    <div class="sepf"></div>
+    <button class="fer" id="fNegrito"><b>N</b><small>Negrito</small></button>
+    <button class="fer" id="fAlinhar">≡<small>Alinhar</small></button>
+    <button class="fer" id="fCor">🎨<small>Cor</small></button>
+    <button class="fer" id="fReais">R$<small>Moeda</small></button>
+    <button class="fer" id="fPct">%<small>Porcent.</small></button>
+    <button class="fer" id="fDec">,00<small>Decimais</small></button>
+    <div class="sepf"></div>
+    <button class="fer" id="fCopiar">⧉<small>Copiar</small></button>
+    <button class="fer" id="fRecortar">✂<small>Recortar</small></button>
+    <button class="fer" id="fColar">📋<small>Colar</small></button>
+    <button class="fer" id="fPreencher">⇣<small>Preencher</small></button>
+    <button class="fer" id="fLimpar">⌫<small>Limpar</small></button>
+    <div class="sepf"></div>
+    <button class="fer" id="fLinha">☰<small>Linha</small></button>
+    <button class="fer" id="fColuna">▥<small>Coluna</small></button>
+    <button class="fer" id="fOrdenar">⇅<small>Ordenar</small></button>
+    <button class="fer" id="fFixar">📌<small>Fixar lin. 1</small></button>
+  </div>
+
+  <div id="grade"></div>
+  <div id="status"></div>
+  <nav id="abas"></nav>
+
+  <div id="fundo"><div id="janela"></div></div>
+  <div id="aviso"></div>
+  <input type="file" id="arquivo" accept=".xlsx,.xls,.ods,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="motor.js"></script>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const ANDROID = typeof window.Android !== 'undefined';
+const CHAVE_INDICE = 'pb-indice', CHAVE_PASTA = id => 'pb-pasta-' + id, CHAVE_ATUAL = 'pb-atual';
+
+// ===================== dados =====================
+let pasta;              // { id, nome, folhas: [...], ativa }
+let ctx;                // contexto de cálculo
+let sel = { c: 0, l: 0 };          // célula ativa
+let ancora = null;                  // início da seleção de intervalo
+let modoIntervalo = false;
+let editando = false, textoOriginal = '';
+let refInserida = null;             // última referência inserida tocando na grade {ini, fim}
+let area = null;                    // área copiada {folha, c1,l1,c2,l2, celulas, recortar}
+let historico = [], futuro = [];
+let tds = [];                       // tds[l][c]
+let ths = { col: [], lin: [] };
+
+function novaFolha(nome) { return { nome, celulas: {}, larg: {}, linhas: 100, cols: 15, fixar: false }; }
+function novaPasta(nome) { return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, folhas: [novaFolha('Planilha1')], ativa: 0 }; }
+const folha = () => pasta.folhas[pasta.ativa];
+const E = Motor.endereco;
+
+// ---------- armazenamento ----------
+function ler(k, padrao) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } }
+function gravar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { aviso('Memória cheia: não consegui salvar.'); return false; } }
+let timerSalvar = null;
+function salvarDepois() {
+  $('#salvo').textContent = '…';
+  clearTimeout(timerSalvar);
+  timerSalvar = setTimeout(salvarAgora, 350);
+}
+function salvarAgora() {
+  clearTimeout(timerSalvar);
+  if (!pasta) return;
+  gravar(CHAVE_PASTA(pasta.id), pasta);
+  const ind = ler(CHAVE_INDICE, []).filter(p => p.id !== pasta.id);
+  ind.unshift({ id: pasta.id, nome: pasta.nome, quando: Date.now() });
+  gravar(CHAVE_INDICE, ind);
+  gravar(CHAVE_ATUAL, pasta.id);
+  $('#salvo').textContent = 'salvo';
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (editando) confirmar(false); salvarAgora(); } });
+
+function abrirPasta(p) {
+  if (editando) cancelar();
+  pasta = p;
+  if (!pasta.folhas.length) pasta.folhas.push(novaFolha('Planilha1'));
+  if (pasta.ativa >= pasta.folhas.length) pasta.ativa = 0;
+  historico = []; futuro = [];
+  sel = { c: 0, l: 0 }; ancora = null;
+  desenharTudo();
+  salvarAgora();
+}
+
+// ---------- desfazer ----------
+function marcar() {
+  historico.push(JSON.stringify(pasta));
+  if (historico.length > 80) historico.shift();
+  futuro = [];
+  atualizarBotoesHistorico();
+}
+function desfazer() {
+  if (!historico.length) return;
+  futuro.push(JSON.stringify(pasta));
+  const id = pasta.id;
+  pasta = JSON.parse(historico.pop()); pasta.id = id;
+  depoisDeHistorico();
+}
+function refazer() {
+  if (!futuro.length) return;
+  historico.push(JSON.stringify(pasta));
+  pasta = JSON.parse(futuro.pop());
+  depoisDeHistorico();
+}
+function depoisDeHistorico() {
+  if (pasta.ativa >= pasta.folhas.length) pasta.ativa = 0;
+  limitarSel();
+  desenharTudo(); salvarDepois();
+}
+function atualizarBotoesHistorico() {
+  $('#btDesfazer').disabled = !historico.length;
+  $('#btRefazer').disabled = !futuro.length;
+}
+
+// ===================== cálculo e formatação =====================
+function recalcular() { ctx = Motor.novoContexto(pasta); }
+function valor(fi, end) { return Motor.valorCelula(ctx, fi, end); }
+
+const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const fmt2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtPct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
+function exibir(v, cel) {
+  if (v === null || v === undefined) return { t: '', tipo: '' };
+  if (Motor.ehErro(v)) return { t: v.t, tipo: 'erro' };
+  if (typeof v === 'boolean') return { t: v ? 'VERDADEIRO' : 'FALSO', tipo: 'c' };
+  if (typeof v === 'number') {
+    const f = cel && cel.fmt;
+    if (f === 'brl') return { t: fmtBRL.format(v), tipo: 'n' };
+    if (f === 'pct') return { t: fmtPct.format(v), tipo: 'n' };
+    if (f === 'n2') return { t: fmt2.format(v), tipo: 'n' };
+    return { t: Motor.formatarGeral(v), tipo: 'n' };
+  }
+  return { t: String(v), tipo: '' };
+}
+
+// ===================== desenho =====================
+function largura(c) { return folha().larg[Motor.numParaCol(c)] || 92; }
+
+function desenharTudo() {
+  $('#nomePasta').textContent = pasta.nome;
+  document.title = pasta.nome;
+  desenharAbas();
+  desenharGrade();
+  atualizarBotoesHistorico();
+}
+
+function desenharGrade() {
+  const f = folha();
+  recalcular();
+  let total = 38 + 46; for (let c = 0; c < f.cols; c++) total += largura(c);
+  let h = `<table style="width:${total}px"><colgroup><col style="width:var(--larg-cab)">`;
+  for (let c = 0; c < f.cols; c++) h += `<col style="width:${largura(c)}px">`;
+  h += '<col style="width:46px"></colgroup><thead><tr><th class="canto"></th>';
+  for (let c = 0; c < f.cols; c++) h += `<th data-cc="${c}">${Motor.numParaCol(c)}</th>`;
+  h += '<th class="addCol" id="addCol">＋</th></tr></thead><tbody>';
+  for (let l = 0; l < f.linhas; l++) {
+    h += `<tr${l === 0 && f.fixar ? ' class="fixa"' : ''}><th data-ll="${l}">${l + 1}</th>`;
+    for (let c = 0; c < f.cols; c++) h += `<td data-c="${c}" data-l="${l}"></td>`;
+    h += '<td style="border:0"></td></tr>';
+  }
+  h += '</tbody></table><button id="maisLinhas">＋ 50 linhas</button>';
+  const g = $('#grade');
+  g.innerHTML = h;
+  tds = [];
+  const linhas = g.querySelectorAll('tbody tr');
+  linhas.forEach((tr, l) => { tds[l] = Array.from(tr.querySelectorAll('td[data-c]')); });
+  ths.col = Array.from(g.querySelectorAll('thead th[data-cc]'));
+  ths.lin = Array.from(g.querySelectorAll('tbody th[data-ll]'));
+  $('#maisLinhas').onclick = () => { marcar(); f.linhas += 50; desenharGrade(); salvarDepois(); };
+  $('#addCol').onclick = () => { if (f.cols >= 200) return; marcar(); f.cols += 5; desenharGrade(); salvarDepois(); };
+  $('#fFixar').classList.toggle('ligado', !!f.fixar);
+  pintarValores();
+  pintarSelecao();
+}
+
+function pintarValores() {
+  recalcular();
+  const f = folha(), fi = pasta.ativa;
+  for (let l = 0; l < f.linhas; l++) for (let c = 0; c < f.cols; c++) {
+    const td = tds[l][c];
+    const end = E(c, l);
+    const cel = f.celulas[end];
+    if (!cel) {
+      if (td.textContent) td.textContent = '';
+      if (td.className) td.className = '';
+      if (td.style.backgroundColor) td.style.backgroundColor = '';
+      continue;
+    }
+    const x = exibir(valor(fi, end), cel);
+    td.textContent = x.t;
+    let cls = x.tipo === 'n' ? 'n' : x.tipo === 'erro' ? 'erro' : '';
+    if (cel.al) cls += ' al-' + cel.al;
+    if (cel.b) cls += ' b';
+    td.className = cls.trim();
+    td.style.backgroundColor = cel.bg || '';
+  }
+  pintarSelecao();
+}
+
+function areaSel() {
+  if (!ancora) return { c1: sel.c, l1: sel.l, c2: sel.c, l2: sel.l };
+  return { c1: Math.min(ancora.c, sel.c), l1: Math.min(ancora.l, sel.l), c2: Math.max(ancora.c, sel.c), l2: Math.max(ancora.l, sel.l) };
+}
+let pintadas = [];
+function pintarSelecao() {
+  for (const td of pintadas) td.classList.remove('sel', 'ativa');
+  for (const th of document.querySelectorAll('th.marcado')) th.classList.remove('marcado');
+  pintadas = [];
+  const a = areaSel();
+  for (let l = a.l1; l <= a.l2; l++) for (let c = a.c1; c <= a.c2; c++) {
+    const td = tds[l] && tds[l][c]; if (!td) continue;
+    if (ancora) td.classList.add('sel');
+    pintadas.push(td);
+  }
+  const at = tds[sel.l] && tds[sel.l][sel.c];
+  if (at) { at.classList.add('ativa'); pintadas.push(at); }
+  for (let c = a.c1; c <= a.c2; c++) ths.col[c] && ths.col[c].classList.add('marcado');
+  for (let l = a.l1; l <= a.l2; l++) ths.lin[l] && ths.lin[l].classList.add('marcado');
+  const nome = ancora ? E(a.c1, a.l1) + ':' + E(a.c2, a.l2) : E(sel.c, sel.l);
+  $('#nomeCel').textContent = nome;
+  if (!editando) {
+    const cel = folha().celulas[E(sel.c, sel.l)];
+    $('#entrada').value = cel ? cel.v : '';
+  }
+  atualizarStatus();
+  atualizarBotoesFormato();
+}
+
+function atualizarStatus() {
+  const a = areaSel(), fi = pasta.ativa;
+  const st = $('#status');
+  if (ancora) {
+    let soma = 0, n = 0, cont = 0, moeda = false;
+    for (let l = a.l1; l <= a.l2; l++) for (let c = a.c1; c <= a.c2; c++) {
+      const v = valor(fi, E(c, l));
+      if (v !== null && v !== '') cont++;
+      if (typeof v === 'number') { soma += v; n++; const cel = folha().celulas[E(c, l)]; if (cel && cel.fmt === 'brl') moeda = true; }
+    }
+    const f = x => moeda ? fmtBRL.format(x) : Motor.formatarGeral(Math.round(x * 100) / 100);
+    st.innerHTML = n ? `Soma: <b>${f(soma)}</b> · Média: <b>${f(soma / n)}</b> · Cont: <b>${cont}</b>` : `Cont: <b>${cont}</b>`;
+  } else {
+    const cel = folha().celulas[E(sel.c, sel.l)];
+    if (cel && typeof cel.v === 'string' && cel.v[0] === '=') {
+      const x = exibir(valor(fi, E(sel.c, sel.l)), cel);
+      st.innerHTML = `Resultado: <b>${esc(x.t)}</b>`;
+    } else st.textContent = modoIntervalo ? 'Toque na última célula do intervalo' : 'Toque duas vezes numa célula para editar';
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function atualizarBotoesFormato() {
+  const cel = folha().celulas[E(sel.c, sel.l)] || {};
+  $('#fNegrito').classList.toggle('ligado', !!cel.b);
+  $('#fReais').classList.toggle('ligado', cel.fmt === 'brl');
+  $('#fPct').classList.toggle('ligado', cel.fmt === 'pct');
+  $('#fDec').classList.toggle('ligado', cel.fmt === 'n2');
+  $('#fIntervalo').classList.toggle('ligado', modoIntervalo || !!ancora);
+}
+
+function rolarAte(c, l) {
+  const td = tds[l] && tds[l][c]; if (!td) return;
+  const g = $('#grade');
+  const cab = 26, esq = 38;
+  const r = td.getBoundingClientRect(), gr = g.getBoundingClientRect();
+  if (r.top < gr.top + cab) g.scrollTop -= (gr.top + cab - r.top);
+  else if (r.bottom > gr.bottom) g.scrollTop += (r.bottom - gr.bottom);
+  if (r.left < gr.left + esq) g.scrollLeft -= (gr.left + esq - r.left);
+  else if (r.right > gr.right) g.scrollLeft += (r.right - gr.right);
+}
+
+function desenharAbas() {
+  const n = $('#abas');
+  n.innerHTML = '';
+  pasta.folhas.forEach((f, i) => {
+    const b = document.createElement('button');
+    b.className = 'aba' + (i === pasta.ativa ? ' ativa' : '');
+    b.textContent = f.nome;
+    b.onclick = () => {
+      if (i === pasta.ativa) return opcoesAba(i);
+      if (editando && !ehFormulaEmEdicao()) confirmar(false);
+      if (editando) { pasta.ativa = i; sel = { c: 0, l: 0 }; ancora = null; desenharAbas(); desenharGrade(); return; }
+      pasta.ativa = i; sel = { c: 0, l: 0 }; ancora = null; modoIntervalo = false;
+      desenharAbas(); desenharGrade(); salvarDepois();
+      $('#grade').scrollTop = 0; $('#grade').scrollLeft = 0;
+    };
+    n.appendChild(b);
+  });
+  const mais = document.createElement('button');
+  mais.className = 'aba'; mais.id = 'novaAba'; mais.textContent = '＋';
+  mais.onclick = () => {
+    marcar();
+    let k = pasta.folhas.length + 1;
+    while (pasta.folhas.some(f => f.nome.toLowerCase() === ('planilha' + k))) k++;
+    pasta.folhas.push(novaFolha('Planilha' + k));
+    pasta.ativa = pasta.folhas.length - 1; sel = { c: 0, l: 0 }; ancora = null;
+    desenharAbas(); desenharGrade(); salvarDepois();
+    n.scrollLeft = n.scrollWidth;
+  };
+  n.appendChild(mais);
+}
+
+// ===================== edição =====================
+// em edição de fórmula a aba ativa pode mudar; guardamos onde a edição começou
+let edicao = null; // {fi, c, l}
+const ehFormulaEmEdicao = () => editando && $('#entrada').value.trim().startsWith('=');
+
+function iniciarEdicao(textoInicial) {
+  const ent = $('#entrada');
+  if (!editando) {
+    editando = true;
+    edicao = { fi: pasta.ativa, c: sel.c, l: sel.l };
+    const cel = folha().celulas[E(sel.c, sel.l)];
+    textoOriginal = cel ? cel.v : '';
+    ent.value = textoInicial !== undefined ? textoInicial : textoOriginal;
+    document.body.classList.add('editando');
+    ancora = null; modoIntervalo = false;
+    pintarSelecao();
+  }
+  ent.focus();
+  const fim = ent.value.length;
+  try { ent.setSelectionRange(fim, fim); } catch (e) {}
+  refInserida = null;
+  atualizarModoFormula();
+}
+
+function atualizarModoFormula() {
+  document.body.classList.toggle('formula', editando && ($('#entrada').value.trim().startsWith('=') || $('#entrada').value === ''));
+}
+
+function definirCelula(fi, end, texto) {
+  const f = pasta.folhas[fi];
+  const cel = f.celulas[end] || {};
+  if (texto === '' || texto === null) {
+    delete cel.v;
+    if (!cel.b && !cel.bg && !cel.al && !cel.fmt) { delete f.celulas[end]; return; }
+  } else {
+    cel.v = texto;
+    if (texto[0] !== '=' && texto[0] !== "'") {
+      const r = Motor.lerNumero(texto);
+      if (r && r.fmt && !cel.fmt) cel.fmt = r.fmt;
+    } else if (texto[0] === '=' && !cel.fmt) {
+      // herda o formato de moeda da primeira referência (ex.: =B2*C2 com C2 em R$)
+      try {
+        const t = Motor.tokenizar(texto.slice(1)).find(k => k.tipo === 'ref');
+        if (t) {
+          const fo = t.folha ? pasta.folhas.find(x => x.nome.toLowerCase() === t.folha.toLowerCase()) : f;
+          const e = Motor.lerEndereco(t.v);
+          const ref = fo && e && fo.celulas[E(e.c, e.l)];
+          if (ref && (ref.fmt === 'brl' || ref.fmt === 'n2')) cel.fmt = ref.fmt;
+        }
+      } catch (e) {}
+    }
+  }
+  f.celulas[end] = cel;
+}
+
+function confirmar(mover, continuar) {
+  if (!editando) return;
+  const ent = $('#entrada');
+  let texto = ent.value;
+  if (texto.trim().startsWith('=')) {
+    texto = texto.trim();
+    // fecha parênteses esquecidos
+    let ab = 0, aspas = false;
+    for (const ch of texto) { if (ch === '"') aspas = !aspas; else if (!aspas && ch === '(') ab++; else if (!aspas && ch === ')') ab--; }
+    while (ab-- > 0) texto += ')';
+  }
+  editando = false;
+  document.body.classList.remove('editando', 'formula');
+  limparRefs();
+  const { fi, c, l } = edicao;
+  if (texto !== textoOriginal) {
+    marcar();
+    definirCelula(fi, E(c, l), texto);
+    salvarDepois();
+  }
+  if (pasta.ativa !== fi) { pasta.ativa = fi; desenharAbas(); sel = { c, l }; desenharGrade(); }
+  else { sel = { c, l }; }
+  if (mover) { const f = folha(); if (l + 1 >= f.linhas) { f.linhas += 50; sel.l = l + 1; desenharGrade(); } else sel.l = l + 1; }
+  pintarValores();
+  if (mover) rolarAte(sel.c, sel.l);
+  if (continuar) iniciarEdicao(); else ent.blur();
+}
+
+function cancelar() {
+  if (!editando) return;
+  editando = false;
+  document.body.classList.remove('editando', 'formula');
+  limparRefs();
+  const { fi, c, l } = edicao;
+  if (pasta.ativa !== fi) { pasta.ativa = fi; desenharAbas(); desenharGrade(); }
+  sel = { c, l };
+  $('#entrada').blur();
+  pintarSelecao();
+}
+
+let refsMarcadas = [];
+function limparRefs() { refsMarcadas.forEach(td => td.classList.remove('refd')); refsMarcadas = []; }
+function marcarRefs(c1, l1, c2, l2) {
+  limparRefs();
+  for (let l = Math.min(l1, l2); l <= Math.max(l1, l2); l++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) {
+    const td = tds[l] && tds[l][c]; if (td) { td.classList.add('refd'); refsMarcadas.push(td); }
+  }
+}
+
+// tocar numa célula durante a edição de fórmula insere a referência
+function inserirReferencia(c, l) {
+  let ref = E(c, l);
+  if (pasta.ativa !== edicao.fi) ref = Motor.citarFolha(folha().nome) + '!' + ref;
+  const v = ent.value;
+  let ini = ent.selectionStart ?? v.length;
+  const fim = ent.selectionEnd ?? v.length;
+  // tocar em outra célula logo depois troca a referência que acabou de entrar
+  if (refInserida && refInserida.fim === ini) ini = refInserida.ini;
+  const anterior = v.slice(0, ini);
+  const novo = anterior + ref;
+  ent.value = novo + v.slice(fim);
+  ent.setSelectionRange(novo.length, novo.length);
+  refInserida = { ini: anterior.length, fim: novo.length };
+  const intervalo = /([A-Z]{1,3}\d+):$/i.exec(anterior);
+  if (intervalo && pasta.ativa === edicao.fi) { const e = Motor.lerEndereco(intervalo[1]); marcarRefs(e.c, e.l, c, l); }
+  else marcarRefs(c, l, c, l);
+}
+
+function podeInserirRef() {
+  const ent = $('#entrada');
+  const v = ent.value;
+  if (!v.trim().startsWith('=')) return false;
+  const ini = ent.selectionStart ?? v.length;
+  if (refInserida && refInserida.fim === ini) return true;
+  const antes = v.slice(0, ini).trimEnd();
+  return /[=+\-*/^&;:(<>,]$/.test(antes);
+}
+
+// ---------- toques na grade ----------
+let ultimoToque = { t: 0, c: -1, l: -1 };
+const grade = $('#grade');
+// evita que o teclado feche ao tocar na grade enquanto digita uma fórmula
+['mousedown', 'pointerdown'].forEach(ev => grade.addEventListener(ev, e => { if (editando && ehFormulaEmEdicao()) e.preventDefault(); }));
+
+grade.addEventListener('click', e => {
+  const td = e.target.closest('td[data-c]');
+  const thc = e.target.closest('th[data-cc]');
+  const thl = e.target.closest('th[data-ll]');
+  if (thc && !editando) { menuColuna(+thc.dataset.cc); return; }
+  if (thl && !editando) { menuLinha(+thl.dataset.ll); return; }
+  if (!td) return;
+  const c = +td.dataset.c, l = +td.dataset.l;
+
+  if (editando) {
+    if (ehFormulaEmEdicao() && podeInserirRef()) { inserirReferencia(c, l); $('#entrada').focus(); return; }
+    confirmar(false);
+  }
+
+  const agora = Date.now();
+  const duplo = ultimoToque.c === c && ultimoToque.l === l && agora - ultimoToque.t < 450;
+  ultimoToque = { t: agora, c, l };
+
+  if (modoIntervalo) {
+    if (!ancora) ancora = { ...sel };
+    sel = { c, l };
+    modoIntervalo = false;
+    pintarSelecao();
+    return;
+  }
+  const mesma = sel.c === c && sel.l === l && !ancora;
+  ancora = null;
+  sel = { c, l };
+  pintarSelecao();
+  if (duplo || mesma) iniciarEdicao();
+});
+
+// ---------- barra de fórmula ----------
+const ent = $('#entrada');
+ent.addEventListener('focus', () => { if (!editando) iniciarEdicao(); });
+ent.addEventListener('input', () => { refInserida = null; limparRefs(); atualizarModoFormula(); });
+ent.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); confirmar(true, true); }
+  else if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
+  else if (e.key === 'Tab') { e.preventDefault(); confirmar(false); sel.c = Math.min(sel.c + 1, folha().cols - 1); pintarSelecao(); }
+});
+// botões não podem tirar o foco do campo
+for (const el of [$('#ok'), $('#cancela'), $('#atalhos')]) el.addEventListener('mousedown', e => e.preventDefault());
+for (const el of [$('#ok'), $('#cancela'), $('#atalhos')]) el.addEventListener('pointerdown', e => e.preventDefault());
+['mousedown', 'pointerdown'].forEach(ev => $('#abas').addEventListener(ev, e => { if (ehFormulaEmEdicao()) e.preventDefault(); }));
+$('#ok').onclick = () => confirmar(true);
+$('#cancela').onclick = () => cancelar();
+$('#atalhos').addEventListener('click', e => {
+  const b = e.target.closest('button[data-ins]'); if (!b) return;
+  let ins = b.dataset.ins;
+  const v = ent.value;
+  if (ins === '=' && v.startsWith('=')) return;
+  if (v === '' && ins !== '=' && /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ.]+\($/.test(ins)) ins = '=' + ins;
+  const i = ent.selectionStart ?? v.length, f = ent.selectionEnd ?? v.length;
+  ent.value = v.slice(0, i) + ins + v.slice(f);
+  const p = i + ins.length;
+  ent.setSelectionRange(p, p);
+  refInserida = null;
+  atualizarModoFormula();
+  ent.focus();
+});
+$('#maisFuncoes').onclick = () => janelaFuncoes();
+$('#nomeCel').onclick = () => irPara();
+
+// ===================== ações de formatação =====================
+function paraCadaSel(fn) {
+  const a = areaSel(), f = folha();
+  for (let l = a.l1; l <= a.l2; l++) for (let c = a.c1; c <= a.c2; c++) {
+    const end = E(c, l);
+    const cel = f.celulas[end] || {};
+    fn(cel, end, c, l);
+    if (Object.keys(cel).length) f.celulas[end] = cel; else delete f.celulas[end];
+  }
+}
+function aplicar(fn) { if (editando) confirmar(false); marcar(); paraCadaSel(fn); pintarValores(); salvarDepois(); }
+
+$('#fNegrito').onclick = () => { const on = !(folha().celulas[E(sel.c, sel.l)] || {}).b; aplicar(c => { if (on) c.b = true; else delete c.b; }); };
+$('#fAlinhar').onclick = () => {
+  const atual = (folha().celulas[E(sel.c, sel.l)] || {}).al || '';
+  const prox = { '': 'l', l: 'c', c: 'r', r: '' }[atual];
+  aplicar(c => { if (prox) c.al = prox; else delete c.al; });
+  aviso({ l: 'Alinhado à esquerda', c: 'Centralizado', r: 'Alinhado à direita', '': 'Alinhamento automático' }[prox]);
+};
+function alternarFmt(f) { const on = (folha().celulas[E(sel.c, sel.l)] || {}).fmt !== f; aplicar(c => { if (on) c.fmt = f; else delete c.fmt; }); }
+$('#fReais').onclick = () => alternarFmt('brl');
+$('#fPct').onclick = () => alternarFmt('pct');
+$('#fDec').onclick = () => alternarFmt('n2');
+$('#fCor').onclick = () => {
+  const cores = [['', 'Nenhuma'], ['#fff3b0', 'Amarelo'], ['#d4f0dc', 'Verde'], ['#fbd5d5', 'Vermelho'], ['#d6e6fb', 'Azul'], ['#ffe0c2', 'Laranja'], ['#e8dcf7', 'Roxo'], ['#e5e7eb', 'Cinza'], ['#c7ecee', 'Turquesa'], ['#f7d9ea', 'Rosa']];
+  janela('<h3>Cor de fundo</h3><div class="cores">' + cores.map(([v, n]) => `<button class="cor" data-v="${v}" style="background:${v || '#fff'}">${n}</button>`).join('') + '</div>');
+  document.querySelectorAll('.cor').forEach(b => b.onclick = () => { fecharJanela(); const v = b.dataset.v; aplicar(c => { if (v) c.bg = v; else delete c.bg; }); });
+};
+$('#fLimpar').onclick = () => {
+  janela(`<h3>Limpar ${esc($('#nomeCel').textContent)}</h3>
+    <button class="item" id="lc"><span class="ic">⌫</span>Só o conteúdo</button>
+    <button class="item" id="lf"><span class="ic">🎨</span>Só a formatação</button>
+    <button class="item" id="lt"><span class="ic">🗑</span>Tudo</button>`);
+  $('#lc').onclick = () => { fecharJanela(); aplicar(c => { delete c.v; }); };
+  $('#lf').onclick = () => { fecharJanela(); aplicar(c => { for (const k of ['b', 'bg', 'al', 'fmt']) delete c[k]; }); };
+  $('#lt').onclick = () => { fecharJanela(); aplicar(c => { for (const k of Object.keys(c)) delete c[k]; }); };
+};
+$('#fIntervalo').onclick = () => {
+  if (editando) confirmar(false);
+  if (ancora || modoIntervalo) { ancora = null; modoIntervalo = false; }
+  else { modoIntervalo = true; ancora = { ...sel }; aviso('Agora toque na última célula'); }
+  pintarSelecao();
+};
+$('#fFixar').onclick = () => { marcar(); folha().fixar = !folha().fixar; desenharGrade(); salvarDepois(); };
+
+// AutoSoma: soma os números logo acima (ou à esquerda) da célula
+$('#fSoma').onclick = () => {
+  if (editando) confirmar(false);
+  const f = folha(), fi = pasta.ativa;
+  if (ancora) {
+    // com intervalo selecionado: soma na célula abaixo do intervalo
+    const a = areaSel();
+    marcar();
+    for (let c = a.c1; c <= a.c2; c++) definirCelula(fi, E(c, a.l2 + 1), `=SOMA(${E(c, a.l1)}:${E(c, a.l2)})`);
+    if (a.l2 + 1 >= f.linhas) { f.linhas += 50; }
+    ancora = null; sel = { c: a.c1, l: a.l2 + 1 };
+    desenharGrade(); salvarDepois(); return;
+  }
+  const num = (c, l) => typeof valor(fi, E(c, l)) === 'number';
+  let l = sel.l - 1, fim = -1;
+  while (l >= 0 && !f.celulas[E(sel.c, l)]) l--;
+  if (l >= 0 && num(sel.c, l)) { fim = l; while (l - 1 >= 0 && num(sel.c, l - 1)) l--; }
+  let txt;
+  if (fim >= 0) txt = `=SOMA(${E(sel.c, l)}:${E(sel.c, fim)})`;
+  else {
+    let c = sel.c - 1; while (c >= 0 && !f.celulas[E(c, sel.l)]) c--;
+    if (c >= 0 && num(c, sel.l)) { const cf = c; while (c - 1 >= 0 && num(c - 1, sel.l)) c--; txt = `=SOMA(${E(c, sel.l)}:${E(cf, sel.l)})`; }
+    else txt = '=SOMA()';
+  }
+  iniciarEdicao(txt);
+  if (txt === '=SOMA()') { ent.setSelectionRange(6, 6); }
+};
+
+// ---------- copiar / colar / preencher ----------
+function copiar(recortar) {
+  if (editando) confirmar(false);
+  const a = areaSel(), f = folha();
+  const celulas = [];
+  for (let l = a.l1; l <= a.l2; l++) { const linha = []; for (let c = a.c1; c <= a.c2; c++) { const x = f.celulas[E(c, l)]; linha.push(x ? JSON.parse(JSON.stringify(x)) : null); } celulas.push(linha); }
+  area = { fi: pasta.ativa, ...a, celulas, recortar };
+  // também manda o texto para a área de transferência do celular
+  const txt = celulas.map((ln, i) => ln.map((x, j) => { const v = valor(pasta.ativa, E(a.c1 + j, a.l1 + i)); return exibir(v, x).t; }).join('\t')).join('\n');
+  try { if (ANDROID && Android.copiar) Android.copiar(txt); else navigator.clipboard && navigator.clipboard.writeText(txt); } catch (e) {}
+  aviso((recortar ? 'Recortado' : 'Copiado') + ': ' + $('#nomeCel').textContent + '. Escolha onde colar.');
+  ancora = null; pintarSelecao();
+}
+$('#fCopiar').onclick = () => copiar(false);
+$('#fRecortar').onclick = () => copiar(true);
+$('#fColar').onclick = () => {
+  if (editando) confirmar(false);
+  if (!area) return aviso('Copie algo primeiro');
+  marcar();
+  const f = folha();
+  const alt = area.l2 - area.l1 + 1, larg = area.c2 - area.c1 + 1;
+  if (area.recortar) {
+    const orig = pasta.folhas[area.fi];
+    if (orig) for (let i = 0; i < alt; i++) for (let j = 0; j < larg; j++) delete orig.celulas[E(area.c1 + j, area.l1 + i)];
+  }
+  // se a seleção atual é maior que o copiado (uma célula copiada para um intervalo), repete
+  const a = areaSel();
+  const repL = ancora ? Math.max(1, Math.floor((a.l2 - a.l1 + 1) / alt)) : 1;
+  const repC = ancora ? Math.max(1, Math.floor((a.c2 - a.c1 + 1) / larg)) : 1;
+  const base = ancora ? { c: a.c1, l: a.l1 } : sel;
+  for (let rl = 0; rl < repL; rl++) for (let rc = 0; rc < repC; rc++)
+    for (let i = 0; i < alt; i++) for (let j = 0; j < larg; j++) {
+      const c = base.c + rc * larg + j, l = base.l + rl * alt + i;
+      while (l >= f.linhas) f.linhas += 50;
+      while (c >= f.cols) f.cols += 5;
+      const x = area.celulas[i][j];
+      const end = E(c, l);
+      if (!x) { delete f.celulas[end]; continue; }
+      const nova = JSON.parse(JSON.stringify(x));
+      if (!area.recortar && typeof nova.v === 'string') nova.v = Motor.deslocarFormula(nova.v, c - (area.c1 + j), l - (area.l1 + i));
+      f.celulas[end] = nova;
+    }
+  if (area.recortar) area = null;
+  desenharGrade(); salvarDepois();
+};
+$('#fPreencher').onclick = () => {
+  if (editando) confirmar(false);
+  if (!ancora) {
+    modoIntervalo = true; ancora = { ...sel }; pintarSelecao();
+    return aviso('Toque na última célula: a primeira será copiada até ela');
+  }
+  const a = areaSel(), f = folha();
+  marcar();
+  const vertical = a.l2 > a.l1;
+  if (vertical) {
+    for (let c = a.c1; c <= a.c2; c++) {
+      const src = f.celulas[E(c, a.l1)];
+      for (let l = a.l1 + 1; l <= a.l2; l++) {
+        if (!src) { delete f.celulas[E(c, l)]; continue; }
+        const n = JSON.parse(JSON.stringify(src));
+        if (typeof n.v === 'string') n.v = Motor.deslocarFormula(n.v, 0, l - a.l1);
+        f.celulas[E(c, l)] = n;
+      }
+    }
+  } else {
+    for (let l = a.l1; l <= a.l2; l++) {
+      const src = f.celulas[E(a.c1, l)];
+      for (let c = a.c1 + 1; c <= a.c2; c++) {
+        if (!src) { delete f.celulas[E(c, l)]; continue; }
+        const n = JSON.parse(JSON.stringify(src));
+        if (typeof n.v === 'string') n.v = Motor.deslocarFormula(n.v, c - a.c1, 0);
+        f.celulas[E(c, l)] = n;
+      }
+    }
+  }
+  pintarValores(); salvarDepois();
+};
+
+// ---------- linhas e colunas ----------
+function moverCelulas(f, eixo, pos, delta) {
+  const novo = {};
+  for (const [end, cel] of Object.entries(f.celulas)) {
+    const e = Motor.lerEndereco(end);
+    let idx = eixo === 'l' ? e.l : e.c;
+    if (delta < 0 && idx >= pos && idx < pos - delta) continue; // excluída
+    if (idx >= pos) idx += delta;
+    novo[eixo === 'l' ? E(e.c, idx) : E(idx, e.l)] = cel;
+  }
+  f.celulas = novo;
+  if (eixo === 'c') {
+    const larg = {};
+    for (const [k, w] of Object.entries(f.larg)) {
+      let c = Motor.colParaNum(k);
+      if (delta < 0 && c >= pos && c < pos - delta) continue;
+      if (c >= pos) c += delta;
+      larg[Motor.numParaCol(c)] = w;
+    }
+    f.larg = larg;
+  }
+}
+function alterarEstrutura(eixo, pos, delta) {
+  if (editando) confirmar(false);
+  marcar();
+  const f = folha(), nome = f.nome.toLowerCase();
+  moverCelulas(f, eixo, pos, delta);
+  pasta.folhas.forEach((fo, i) => {
+    const alvo = x => x === undefined ? i === pasta.ativa : x.toLowerCase() === nome;
+    for (const cel of Object.values(fo.celulas)) if (typeof cel.v === 'string' && cel.v[0] === '=') cel.v = Motor.ajustarEstrutura(cel.v, alvo, eixo, pos, delta);
+  });
+  if (eixo === 'l') f.linhas = Math.max(10, f.linhas + delta);
+  else f.cols = Math.max(1, f.cols + delta);
+  ancora = null; limitarSel();
+  desenharGrade(); salvarDepois();
+}
+function limitarSel() { const f = folha(); sel.l = Math.min(sel.l, f.linhas - 1); sel.c = Math.min(sel.c, f.cols - 1); }
+
+function menuLinha(l) {
+  const a = areaSel();
+  const de = ancora ? a.l1 : l, ate = ancora ? a.l2 : l, n = ate - de + 1;
+  const rot = n > 1 ? `linhas ${de + 1} a ${ate + 1}` : `linha ${de + 1}`;
+  janela(`<h3>Linha ${n > 1 ? (de + 1) + '–' + (ate + 1) : de + 1}</h3>
+    <button class="item" id="ls"><span class="ic">⬚</span>Selecionar a ${rot}</button>
+    <button class="item" id="la"><span class="ic">⤒</span>Inserir linha acima</button>
+    <button class="item" id="lb"><span class="ic">⤓</span>Inserir linha abaixo</button>
+    <button class="item" id="lx"><span class="ic">🗑</span>Excluir ${rot}</button>`);
+  $('#ls').onclick = () => { fecharJanela(); ancora = { c: 0, l: de }; sel = { c: folha().cols - 1, l: ate }; pintarSelecao(); };
+  $('#la').onclick = () => { fecharJanela(); alterarEstrutura('l', de, 1); };
+  $('#lb').onclick = () => { fecharJanela(); alterarEstrutura('l', ate + 1, 1); };
+  $('#lx').onclick = () => { fecharJanela(); alterarEstrutura('l', de, -n); };
+}
+function menuColuna(c) {
+  const a = areaSel();
+  const de = ancora ? a.c1 : c, ate = ancora ? a.c2 : c, n = ate - de + 1;
+  const nome = n > 1 ? Motor.numParaCol(de) + ':' + Motor.numParaCol(ate) : Motor.numParaCol(de);
+  janela(`<h3>Coluna ${nome}</h3>
+    <button class="item" id="cs"><span class="ic">⬚</span>Selecionar a coluna</button>
+    <button class="item" id="cw"><span class="ic">↔</span>Largura da coluna</button>
+    <button class="item" id="ca"><span class="ic">⇤</span>Inserir coluna à esquerda</button>
+    <button class="item" id="cb"><span class="ic">⇥</span>Inserir coluna à direita</button>
+    <button class="item" id="co"><span class="ic">⇅</span>Ordenar pela coluna ${Motor.numParaCol(de)}</button>
+    <button class="item" id="cx"><span class="ic">🗑</span>Excluir coluna${n > 1 ? 's' : ''} ${nome}</button>`);
+  $('#cs').onclick = () => { fecharJanela(); ancora = { c: de, l: 0 }; sel = { c: ate, l: folha().linhas - 1 }; pintarSelecao(); };
+  $('#cw').onclick = () => janelaLargura(de, ate);
+  $('#ca').onclick = () => { fecharJanela(); alterarEstrutura('c', de, 1); };
+  $('#cb').onclick = () => { fecharJanela(); alterarEstrutura('c', ate + 1, 1); };
+  $('#co').onclick = () => { sel = { c: de, l: sel.l }; ancora = null; janelaOrdenar(); };
+  $('#cx').onclick = () => { fecharJanela(); alterarEstrutura('c', de, -n); };
+}
+function janelaLargura(de, ate) {
+  const w = largura(de);
+  janela(`<h3>Largura da coluna</h3><p id="vw">${w} px</p><input type="range" id="rw" min="40" max="320" step="4" value="${w}">
+    <div class="acoes"><button class="btn" id="wa">Automática</button><button class="btn pri" id="wo">Pronto</button></div>`);
+  let marcou = false;
+  const aplicarW = v => {
+    if (!marcou) { marcar(); marcou = true; }
+    for (let c = de; c <= ate; c++) { if (v) folha().larg[Motor.numParaCol(c)] = v; else delete folha().larg[Motor.numParaCol(c)]; }
+    const cols = document.querySelectorAll('#grade col');
+    for (let c = de; c <= ate; c++) cols[c + 1].style.width = largura(c) + 'px';
+    let total = 38 + 46; for (let c = 0; c < folha().cols; c++) total += largura(c);
+    document.querySelector('#grade table').style.width = total + 'px';
+    $('#vw').textContent = (v || 92) + ' px';
+    salvarDepois();
+  };
+  $('#rw').oninput = e => aplicarW(+e.target.value);
+  $('#wa').onclick = () => {
+    // ajusta ao maior texto da coluna
+    let max = 40;
+    const medir = document.createElement('span'); medir.style.cssText = 'position:absolute;visibility:hidden;font-size:14px;white-space:nowrap'; document.body.appendChild(medir);
+    for (let c = de; c <= ate; c++) for (let l = 0; l < folha().linhas; l++) { const t = tds[l][c].textContent; if (t) { medir.style.fontWeight = tds[l][c].classList.contains('b') ? '700' : '400'; medir.textContent = t; max = Math.max(max, medir.offsetWidth + 14); } }
+    medir.remove();
+    aplicarW(Math.min(400, max)); $('#rw').value = Math.min(320, max);
+  };
+  $('#wo').onclick = fecharJanela;
+}
+$('#fLinha').onclick = () => { if (editando) confirmar(false); menuLinha(sel.l); };
+$('#fColuna').onclick = () => { if (editando) confirmar(false); menuColuna(sel.c); };
+
+// ---------- ordenar ----------
+function usado(f) { let lmax = -1, cmax = -1; for (const end of Object.keys(f.celulas)) { const e = Motor.lerEndereco(end); if (f.celulas[end].v !== undefined) { lmax = Math.max(lmax, e.l); cmax = Math.max(cmax, e.c); } } return { lmax, cmax }; }
+function janelaOrdenar() {
+  if (editando) confirmar(false);
+  const col = Motor.numParaCol(sel.c);
+  janela(`<h3>Ordenar pela coluna ${col}</h3>
+    <p>${ancora ? 'Ordena só as linhas do intervalo selecionado.' : 'Ordena todas as linhas com dados.'}</p>
+    <label class="item"><input type="checkbox" id="oc" ${folha().celulas[E(sel.c, 0)] && typeof valor(pasta.ativa, E(sel.c, 0)) === 'string' ? 'checked' : ''}> A linha 1 é cabeçalho (não mover)</label>
+    <button class="item" id="oa"><span class="ic">↓</span>Crescente (A→Z, 0→9)</button>
+    <button class="item" id="od"><span class="ic">↑</span>Decrescente (Z→A, 9→0)</button>`);
+  const fazer = desc => {
+    const cab = $('#oc').checked;
+    fecharJanela();
+    const f = folha(), fi = pasta.ativa;
+    const u = usado(f);
+    let l1 = 0, l2 = u.lmax, c1 = 0, c2 = Math.max(u.cmax, f.cols - 1);
+    if (ancora) { const a = areaSel(); l1 = a.l1; l2 = a.l2; c1 = a.c1; c2 = a.c2; }
+    if (cab && l1 === 0) l1 = 1;
+    if (l2 <= l1) return;
+    marcar();
+    const linhas = [];
+    for (let l = l1; l <= l2; l++) {
+      const v = valor(fi, E(sel.c, l));
+      const cels = []; for (let c = c1; c <= c2; c++) cels.push(f.celulas[E(c, l)] || null);
+      linhas.push({ l, v, cels });
+    }
+    const vazio = v => v === null || v === '';
+    linhas.sort((a, b) => {
+      if (vazio(a.v) && vazio(b.v)) return a.l - b.l;
+      if (vazio(a.v)) return 1; if (vazio(b.v)) return -1;
+      let r;
+      if (typeof a.v === 'number' && typeof b.v === 'number') r = a.v - b.v;
+      else if (typeof a.v === 'number') r = -1; else if (typeof b.v === 'number') r = 1;
+      else r = String(a.v).localeCompare(String(b.v), 'pt-BR', { sensitivity: 'base', numeric: true });
+      return (desc ? -r : r) || a.l - b.l;
+    });
+    linhas.forEach((ln, i) => {
+      const l = l1 + i;
+      ln.cels.forEach((cel, j) => {
+        const end = E(c1 + j, l);
+        if (!cel) { delete f.celulas[end]; return; }
+        const n = JSON.parse(JSON.stringify(cel));
+        if (typeof n.v === 'string') n.v = Motor.deslocarFormula(n.v, 0, l - ln.l);
+        f.celulas[end] = n;
+      });
+    });
+    pintarValores(); salvarDepois();
+  };
+  $('#oa').onclick = () => fazer(false);
+  $('#od').onclick = () => fazer(true);
+}
+$('#fOrdenar').onclick = janelaOrdenar;
+
+// ===================== abas =====================
+function opcoesAba(i) {
+  const f = pasta.folhas[i];
+  janela(`<h3>Aba “${esc(f.nome)}”</h3>
+    <button class="item" id="ar"><span class="ic">✎</span>Renomear</button>
+    <button class="item" id="ad"><span class="ic">⧉</span>Duplicar</button>
+    <button class="item" id="ae"${i === 0 ? ' disabled style="opacity:.4"' : ''}><span class="ic">←</span>Mover para a esquerda</button>
+    <button class="item" id="ai"${i === pasta.folhas.length - 1 ? ' disabled style="opacity:.4"' : ''}><span class="ic">→</span>Mover para a direita</button>
+    <button class="item" id="ax"${pasta.folhas.length < 2 ? ' disabled style="opacity:.4"' : ''}><span class="ic">🗑</span>Excluir aba</button>`);
+  $('#ar').onclick = async () => {
+    const n = await perguntar('Nome da aba', f.nome);
+    if (!n || n === f.nome) return;
+    if (pasta.folhas.some((x, k) => k !== i && x.nome.toLowerCase() === n.toLowerCase())) return aviso('Já existe uma aba com esse nome');
+    marcar();
+    const antigo = f.nome;
+    f.nome = n.replace(/[!'\[\]*?:\/\\]/g, '').slice(0, 31) || antigo;
+    for (const fo of pasta.folhas) for (const cel of Object.values(fo.celulas)) if (typeof cel.v === 'string' && cel.v[0] === '=') cel.v = Motor.renomearFolhaEm(cel.v, antigo, f.nome);
+    desenharAbas(); pintarValores(); salvarDepois();
+  };
+  $('#ad').onclick = () => {
+    fecharJanela(); marcar();
+    const c = JSON.parse(JSON.stringify(f));
+    let n = f.nome + ' (2)', k = 2; while (pasta.folhas.some(x => x.nome.toLowerCase() === n.toLowerCase())) n = f.nome + ' (' + (++k) + ')';
+    c.nome = n; pasta.folhas.splice(i + 1, 0, c); pasta.ativa = i + 1;
+    desenharAbas(); desenharGrade(); salvarDepois();
+  };
+  const mover = d => { fecharJanela(); marcar(); const [x] = pasta.folhas.splice(i, 1); pasta.folhas.splice(i + d, 0, x); pasta.ativa = i + d; desenharAbas(); salvarDepois(); };
+  $('#ae').onclick = () => i > 0 && mover(-1);
+  $('#ai').onclick = () => i < pasta.folhas.length - 1 && mover(1);
+  $('#ax').onclick = async () => {
+    if (pasta.folhas.length < 2) return;
+    if (!await confirmarJanela(`Excluir a aba “${esc(f.nome)}”?`, 'Dá para desfazer com ↶.', 'Excluir')) return;
+    marcar(); pasta.folhas.splice(i, 1); pasta.ativa = Math.max(0, i - 1); sel = { c: 0, l: 0 }; ancora = null;
+    desenharAbas(); desenharGrade(); salvarDepois();
+  };
+}
+
+// ===================== janelas =====================
+let aoFecharJanela = null;
+function janela(html) { $('#janela').innerHTML = html; $('#fundo').classList.add('aberto'); }
+function fecharJanela() { $('#fundo').classList.remove('aberto'); $('#janela').innerHTML = ''; const f = aoFecharJanela; aoFecharJanela = null; if (f) f(); }
+$('#fundo').addEventListener('click', e => { if (e.target.id === 'fundo') fecharJanela(); });
+function perguntar(titulo, padrao, dica) {
+  return new Promise(res => {
+    janela(`<h3>${esc(titulo)}</h3>${dica ? `<p>${dica}</p>` : ''}<input type="text" id="pq" value="${esc(padrao || '')}">
+      <div class="acoes"><button class="btn" id="pc">Cancelar</button><button class="btn pri" id="po">OK</button></div>`);
+    const i = $('#pq'); setTimeout(() => { i.focus(); i.select(); }, 60);
+    let feito = false;
+    aoFecharJanela = () => { if (!feito) res(null); };
+    const ok = () => { feito = true; const v = i.value.trim(); fecharJanela(); res(v); };
+    $('#po').onclick = ok; i.onkeydown = e => { if (e.key === 'Enter') ok(); };
+    $('#pc').onclick = () => fecharJanela();
+  });
+}
+function confirmarJanela(titulo, texto, botao) {
+  return new Promise(res => {
+    janela(`<h3>${titulo}</h3><p>${texto || ''}</p><div class="acoes"><button class="btn" id="cn">Cancelar</button><button class="btn perigo" id="cs">${botao || 'OK'}</button></div>`);
+    let feito = false;
+    aoFecharJanela = () => { if (!feito) res(false); };
+    $('#cs').onclick = () => { feito = true; fecharJanela(); res(true); };
+    $('#cn').onclick = () => fecharJanela();
+  });
+}
+let timerAviso;
+function aviso(t) { const a = $('#aviso'); a.textContent = t; a.classList.add('vis'); clearTimeout(timerAviso); timerAviso = setTimeout(() => a.classList.remove('vis'), 2200); }
+
+async function irPara() {
+  if (editando) return;
+  const r = await perguntar('Ir para a célula', '', 'Ex.: B12 ou A1:C5');
+  if (!r) return;
+  const p = r.toUpperCase().split(':').map(Motor.lerEndereco);
+  if (!p[0] || (p[1] === null)) return aviso('Endereço inválido');
+  const f = folha();
+  for (const e of p) if (e) { while (e.l >= f.linhas) f.linhas += 50; while (e.c >= f.cols) f.cols += 5; }
+  if (p.length > 1 && p[1]) { ancora = p[0]; sel = p[1]; } else { ancora = null; sel = p[0]; }
+  desenharGrade(); rolarAte(sel.c, sel.l);
+}
+
+function janelaFuncoes() {
+  const lista = [
+    ['SOMA(intervalo)', 'Soma os números', '=SOMA(B2:B20)'],
+    ['MÉDIA(intervalo)', 'Média dos números', '=MÉDIA(B2:B20)'],
+    ['MÍNIMO / MÁXIMO', 'Menor / maior valor', '=MÁXIMO(B2:B20)'],
+    ['CONT.VALORES(intervalo)', 'Conta células preenchidas', '=CONT.VALORES(A2:A50)'],
+    ['CONT.NÚM(intervalo)', 'Conta células com número', '=CONT.NÚM(B2:B50)'],
+    ['CONT.SE(intervalo; critério)', 'Conta o que bate com o critério', '=CONT.SE(A2:A50;"Cerveja")'],
+    ['SOMASE(intervalo; critério; soma)', 'Soma só o que bate', '=SOMASE(A2:A50;"Cerveja";D2:D50)'],
+    ['SE(teste; se sim; se não)', 'Escolhe pelo teste', '=SE(C2<5;"Comprar";"OK")'],
+    ['PROCV(valor; tabela; coluna; FALSO)', 'Busca na tabela (ex.: preço do produto)', '=PROCV(A2;Cardápio!$A$2:$B$100;2;FALSO)'],
+    ['SEERRO(fórmula; senão)', 'Troca erro por outro valor', '=SEERRO(B2/C2;0)'],
+    ['ARRED(número; casas)', 'Arredonda', '=ARRED(B2*1,1;2)'],
+    ['MULT(…)', 'Multiplica tudo', '=MULT(B2:B4)'],
+    ['E / OU / NÃO', 'Lógica', '=E(B2>0;C2>0)'],
+    ['CONCATENAR(…) ou &', 'Junta textos', '=A2&" - "&B2'],
+    ['HOJE()', 'Data de hoje', '=HOJE()'],
+    ['INT / ABS', 'Parte inteira / valor absoluto', '=INT(B2)']
+  ];
+  janela('<h3>Funções</h3><p>Toque para inserir. Use <b>;</b> entre os argumentos e <b>,</b> para decimais, igual ao Excel em português.</p>' +
+    lista.map(([n, d, ex], i) => `<button class="item" data-i="${i}"><span class="ic">ƒ</span><span>${esc(n)}<span class="sub">${esc(d)} — ${esc(ex)}</span></span></button>`).join(''));
+  document.querySelectorAll('#janela .item').forEach(b => b.onclick = () => {
+    const nome = lista[+b.dataset.i][0].split(/[(\s]/)[0];
+    fecharJanela();
+    const v = ent.value, i = ent.selectionStart ?? v.length;
+    const ins = (v.trim() === '' ? '=' : '') + nome + '(';
+    ent.value = v.slice(0, i) + ins + v.slice(i);
+    ent.focus(); ent.setSelectionRange(i + ins.length, i + ins.length); atualizarModoFormula();
+  });
+}
+
+// ===================== menu principal =====================
+$('#btMenu').onclick = () => {
+  if (editando) confirmar(false);
+  salvarAgora();
+  janela(`<h3>Menu</h3>
+    <button class="item" id="mp"><span class="ic">📂</span><span>Minhas planilhas<span class="sub">Abrir, duplicar ou apagar</span></span></button>
+    <button class="item" id="mn"><span class="ic">＋</span>Nova planilha em branco</button>
+    <button class="item" id="mm"><span class="ic">🍺</span><span>Nova a partir do modelo do bar<span class="sub">Cardápio, vendas do dia e estoque, já com fórmulas</span></span></button>
+    <button class="item" id="ma"><span class="ic">📥</span><span>Abrir arquivo do Excel<span class="sub">.xlsx, .xls, .ods ou .csv</span></span></button>
+    <button class="item" id="ms"><span class="ic">💾</span><span>Salvar como Excel (.xlsx)<span class="sub">Vai para a pasta Downloads</span></span></button>
+    <button class="item" id="mc"><span class="ic">📤</span><span>Compartilhar (.xlsx)<span class="sub">WhatsApp, e-mail, Drive…</span></span></button>
+    <button class="item" id="mv"><span class="ic">📄</span><span>Compartilhar esta aba como .csv</span></button>
+    <button class="item" id="mr"><span class="ic">✎</span>Renomear esta planilha</button>
+    <button class="item" id="mh"><span class="ic">❔</span>Como usar</button>`);
+  $('#mp').onclick = janelaPastas;
+  $('#mn').onclick = async () => { const n = await perguntar('Nome da nova planilha', 'Planilha ' + new Date().toLocaleDateString('pt-BR')); if (n) abrirPasta(novaPasta(n)); };
+  $('#mm').onclick = async () => { const n = await perguntar('Nome da planilha', 'Bar ' + new Date().toLocaleDateString('pt-BR')); if (n) { const p = modeloBar(); p.nome = n; abrirPasta(p); } };
+  $('#ma').onclick = () => { fecharJanela(); $('#arquivo').value = ''; $('#arquivo').click(); };
+  $('#ms').onclick = () => { fecharJanela(); exportar('salvar'); };
+  $('#mc').onclick = () => { fecharJanela(); exportar('compartilhar'); };
+  $('#mv').onclick = () => { fecharJanela(); exportarCSV(); };
+  $('#mr').onclick = renomearPasta;
+  $('#mh').onclick = janelaAjuda;
+};
+$('#nomePasta').onclick = () => { if (editando) confirmar(false); renomearPasta(); };
+async function renomearPasta() {
+  const n = await perguntar('Nome da planilha', pasta.nome);
+  if (!n) return;
+  pasta.nome = n; $('#nomePasta').textContent = n; document.title = n; salvarAgora();
+}
+function janelaPastas() {
+  salvarAgora();
+  const ind = ler(CHAVE_INDICE, []);
+  const quando = t => { const d = new Date(t); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  janela('<h3>Minhas planilhas</h3>' + ind.map((p, i) => `<div class="linhaPasta">
+      <button class="item${p.id === pasta.id ? ' atual' : ''}" data-a="${i}"><span class="ic">📊</span><span>${esc(p.nome)}<span class="sub">${p.id === pasta.id ? 'aberta agora · ' : ''}${quando(p.quando)}</span></span></button>
+      <button class="mini" data-d="${i}" aria-label="Duplicar">⧉</button>
+      <button class="mini" data-x="${i}" aria-label="Apagar">🗑</button></div>`).join(''));
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    const p = ind[+b.dataset.a]; fecharJanela();
+    if (p.id === pasta.id) return;
+    const d = ler(CHAVE_PASTA(p.id), null); if (d) abrirPasta(d); else aviso('Não encontrei essa planilha');
+  });
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = async () => {
+    const p = ind[+b.dataset.d];
+    const n = await perguntar('Nome da cópia', p.nome + ' (cópia)'); if (!n) return;
+    const d = ler(CHAVE_PASTA(p.id), null); if (!d) return;
+    d.id = novaPasta('').id; d.nome = n; abrirPasta(d);
+  });
+  document.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => {
+    const p = ind[+b.dataset.x];
+    if (!await confirmarJanela(`Apagar “${esc(p.nome)}”?`, 'Isso não pode ser desfeito. Se quiser guardar, salve como .xlsx antes.', 'Apagar')) return;
+    try { localStorage.removeItem(CHAVE_PASTA(p.id)); } catch (e) {}
+    const resto = ler(CHAVE_INDICE, []).filter(x => x.id !== p.id);
+    gravar(CHAVE_INDICE, resto);
+    if (p.id === pasta.id) {
+      pasta = null;
+      const prox = resto[0] && ler(CHAVE_PASTA(resto[0].id), null);
+      abrirPasta(prox || novaPasta('Planilha'));
+    }
+    janelaPastas();
+  });
+}
+function janelaAjuda() {
+  janela(`<div class="ajuda"><h3>Como usar</h3><ul>
+    <li><b>Digitar:</b> toque numa célula e toque de novo (ou na barra de cima). Confirme com ✓ ou Enter — o Enter já desce para a próxima linha.</li>
+    <li><b>Números:</b> pode digitar <code>3,50</code>, <code>R$ 12</code> ou <code>10%</code>.</li>
+    <li><b>Fórmulas:</b> comece com <code>=</code>. Durante a fórmula, tocar numa célula insere o endereço dela. Para um intervalo, toque na primeira, aperte <b>:</b> e toque na última.</li>
+    <li><b>Selecionar várias células:</b> botão <b>Intervalo</b> e toque na última célula. Embaixo aparece a soma.</li>
+    <li><b>AutoSoma Σ:</b> numa célula embaixo de uma coluna de números, soma tudo acima.</li>
+    <li><b>Copiar fórmula para baixo:</b> selecione do primeiro até onde quer e toque em <b>Preencher</b>. As referências se ajustam como no Excel.</li>
+    <li><b>Linhas e colunas:</b> toque no número da linha ou na letra da coluna para inserir, excluir, mudar largura ou ordenar.</li>
+    <li><b>Outra aba na fórmula:</b> <code>=Cardápio!B2</code>. Durante a fórmula, pode trocar de aba e tocar na célula.</li>
+    <li><b>Abas:</b> toque na aba aberta para renomear, duplicar ou excluir.</li>
+    <li><b>Tudo salva sozinho</b> no celular. Para mandar para alguém ou abrir no Excel do computador, use o menu ☰ › Compartilhar.</li>
+    <li><b>Errou?</b> ↶ desfaz.</li></ul>
+    <div class="acoes"><button class="btn pri" id="hf">Entendi</button></div></div>`);
+  $('#hf').onclick = fecharJanela;
+}
+
+// ===================== arquivos (.xlsx / .csv) =====================
+const ZFMT = { brl: '"R$" #,##0.00', pct: '0.00%', n2: '#,##0.00' };
+function montarXLSX() {
+  recalcular();
+  const wb = XLSX.utils.book_new();
+  pasta.folhas.forEach((f, fi) => {
+    const ws = {};
+    let lmax = 0, cmax = 0;
+    for (const [end, cel] of Object.entries(f.celulas)) {
+      if (cel.v === undefined || cel.v === '') continue;
+      const e = Motor.lerEndereco(end); lmax = Math.max(lmax, e.l); cmax = Math.max(cmax, e.c);
+      const v = valor(fi, end);
+      const x = {};
+      if (typeof cel.v === 'string' && cel.v[0] === '=') {
+        const fx = Motor.paraExcel(cel.v.slice(1));
+        if (fx) x.f = fx;
+      }
+      if (Motor.ehErro(v)) { x.t = 'e'; x.v = 0x0F; x.w = v.t; }
+      else if (typeof v === 'number') { x.t = 'n'; x.v = v; }
+      else if (typeof v === 'boolean') { x.t = 'b'; x.v = v; }
+      else { x.t = 's'; x.v = v === null ? '' : String(v); }
+      if (cel.fmt && ZFMT[cel.fmt]) x.z = ZFMT[cel.fmt];
+      ws[end] = x;
+    }
+    ws['!ref'] = 'A1:' + E(cmax, lmax);
+    const cols = []; for (let c = 0; c <= cmax; c++) cols.push({ wpx: largura(c) });
+    ws['!cols'] = cols;
+    let nome = f.nome.replace(/[\\\/?*\[\]:]/g, '').slice(0, 31) || ('Planilha' + (fi + 1));
+    XLSX.utils.book_append_sheet(wb, ws, nome);
+  });
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+}
+function nomeArquivo(ext) { return (pasta.nome.replace(/[\\\/:*?"<>|]/g, '').trim() || 'planilha') + '.' + ext; }
+const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function b64ParaBlob(b64, mime) { const bin = atob(b64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); }
+async function entregar(b64, nome, mime, modo) {
+  if (ANDROID) {
+    if (modo === 'compartilhar') Android.compartilhar(b64, nome, mime);
+    else Android.salvar(b64, nome, mime);
+    return;
+  }
+  const blob = b64ParaBlob(b64, mime);
+  if (modo === 'compartilhar' && navigator.canShare) {
+    const file = new File([blob], nome, { type: mime });
+    if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: nome }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function exportar(modo) {
+  try { entregar(montarXLSX(), nomeArquivo('xlsx'), MIME_XLSX, modo); }
+  catch (e) { aviso('Não consegui gerar o arquivo'); console.error(e); }
+}
+function exportarCSV() {
+  recalcular();
+  const f = folha(), fi = pasta.ativa, u = usado(f);
+  const linhas = [];
+  for (let l = 0; l <= u.lmax; l++) {
+    const ln = [];
+    for (let c = 0; c <= u.cmax; c++) {
+      const cel = f.celulas[E(c, l)];
+      let t = cel ? exibir(valor(fi, E(c, l)), cel.fmt === 'brl' ? { fmt: 'n2' } : cel).t : '';
+      if (/[;"\n]/.test(t)) t = '"' + t.replace(/"/g, '""') + '"';
+      ln.push(t);
+    }
+    linhas.push(ln.join(';'));
+  }
+  const txt = '﻿' + linhas.join('\r\n');
+  const b64 = btoa(unescape(encodeURIComponent(txt)));
+  entregar(b64, (pasta.nome + ' - ' + f.nome).replace(/[\\\/:*?"<>|]/g, '') + '.csv', 'text/csv', 'compartilhar');
+}
+
+function importarDados(dados, nomeArq) {
+  let wb;
+  try {
+    const ehCSV = /\.csv$/i.test(nomeArq);
+    if (ehCSV) {
+      let txt = new TextDecoder('utf-8').decode(dados);
+      if (txt.includes('�')) txt = new TextDecoder('windows-1252').decode(dados);
+      txt = txt.replace(/^﻿/, '');
+      const sep = (txt.split('\n')[0].match(/;/g) || []).length >= (txt.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+      wb = XLSX.read(txt, { type: 'string', FS: sep, raw: true });
+    } else wb = XLSX.read(dados, { type: 'array', cellFormula: true, cellNF: true, cellDates: false });
+  } catch (e) { aviso('Não consegui ler esse arquivo'); return; }
+  const p = novaPasta(nomeArq.replace(/\.(xlsx|xls|ods|csv)$/i, ''));
+  p.folhas = [];
+  for (const nome of wb.SheetNames) {
+    const ws = wb.Sheets[nome];
+    const f = novaFolha(nome);
+    if (ws['!ref']) {
+      const r = XLSX.utils.decode_range(ws['!ref']);
+      f.linhas = Math.max(100, r.e.r + 30); f.cols = Math.max(15, Math.min(200, r.e.c + 3));
+      for (let l = r.s.r; l <= r.e.r; l++) for (let c = r.s.c; c <= Math.min(r.e.c, 199); c++) {
+        const x = ws[XLSX.utils.encode_cell({ r: l, c })];
+        if (!x) continue;
+        const cel = {};
+        if (x.f) {
+          const pt = Motor.deExcel(x.f);
+          cel.v = pt ? '=' + pt : (x.w || String(x.v ?? ''));
+        } else if (x.t === 'n') {
+          if (x.z && XLSX.SSF.is_date(x.z)) cel.v = XLSX.SSF.format('dd/mm/yyyy', x.v);
+          else cel.v = Motor.formatarGeral(x.v);
+        } else if (x.t === 'b') cel.v = x.v ? 'VERDADEIRO' : 'FALSO';
+        else if (x.t === 'e') cel.v = x.w || '#VALOR!';
+        else if (x.t === 'd') cel.v = new Date(x.v).toLocaleDateString('pt-BR');
+        else {
+          const s = String(x.v ?? '');
+          cel.v = (s[0] === '=' || (Motor.lerNumero(s) && !/\.csv$/i.test(nomeArq))) ? "'" + s : s;
+        }
+        if (x.z && typeof x.z === 'string') {
+          if (/R\$|\[\$R\$/.test(x.z)) cel.fmt = 'brl';
+          else if (/%/.test(x.z)) cel.fmt = 'pct';
+          else if (/0[.,]00/.test(x.z)) cel.fmt = 'n2';
+        }
+        if (cel.v !== '') f.celulas[E(c, l)] = cel;
+      }
+    }
+    if (ws['!cols']) ws['!cols'].forEach((cw, c) => { if (cw && (cw.wpx || cw.wch)) f.larg[Motor.numParaCol(c)] = Math.max(40, Math.min(400, Math.round(cw.wpx || cw.wch * 7.5))); });
+    p.folhas.push(f);
+  }
+  abrirPasta(p);
+  aviso('Arquivo aberto: ' + p.nome);
+}
+$('#arquivo').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  importarDados(new Uint8Array(await f.arrayBuffer()), f.name);
+});
+// arquivos abertos pelo Android ("Abrir com" / compartilhar com o app)
+window.receberAndroid = async () => {
+  if (!ANDROID) return;
+  let lista = [];
+  try { lista = JSON.parse(Android.entradas()); } catch (e) {}
+  for (const it of lista) {
+    try { const r = await fetch(it.url); importarDados(new Uint8Array(await r.arrayBuffer()), it.nome); }
+    catch (e) { aviso('Não consegui abrir ' + it.nome); }
+  }
+};
+// botão voltar do Android: fecha janela / cancela edição antes de sair
+window.voltar = () => {
+  if ($('#fundo').classList.contains('aberto')) { fecharJanela(); return true; }
+  if (editando) { cancelar(); return true; }
+  if (ancora || modoIntervalo) { ancora = null; modoIntervalo = false; pintarSelecao(); return true; }
+  salvarAgora();
+  return false;
+};
+
+// ===================== modelo pronto para o bar =====================
+function modeloBar() {
+  const p = novaPasta('Bar');
+  const set = (f, end, v, extra) => { f.celulas[end] = Object.assign({ v }, extra || {}); };
+  const B = { b: true, bg: '#d4f0dc' };
+  const card = novaFolha('Cardápio');
+  card.fixar = true; card.larg = { A: 150, B: 100, C: 100 };
+  [['Produto', 'Preço', 'Custo']].concat([
+    ['Cerveja 600ml', '14', '7'], ['Cerveja lata', '7', '3,5'], ['Chopp', '12', '5'], ['Refrigerante', '6', '2,5'],
+    ['Água', '4', '1,2'], ['Caipirinha', '18', '6'], ['Dose de cachaça', '8', '2'], ['Porção de batata', '30', '10'], ['Petisco', '25', '9']
+  ]).forEach((r, l) => r.forEach((v, c) => set(card, E(c, l), v, l === 0 ? B : (c > 0 ? { fmt: 'brl' } : null))));
+
+  const vendas = novaFolha('Vendas');
+  vendas.fixar = true; vendas.larg = { A: 150, B: 60, C: 100, D: 110, E: 120 };
+  ['Produto', 'Qtd', 'Preço', 'Total', 'Pagamento'].forEach((v, c) => set(vendas, E(c, 0), v, B));
+  [['Cerveja 600ml', '4', 'Pix'], ['Porção de batata', '1', 'Cartão'], ['Caipirinha', '2', 'Dinheiro']].forEach((r, i) => {
+    const l = i + 1;
+    set(vendas, E(0, l), r[0]); set(vendas, E(1, l), r[1]);
+    set(vendas, E(4, l), r[2]);
+  });
+  for (let l = 1; l <= 40; l++) {
+    const n = l + 1;
+    set(vendas, E(2, l), `=SE(A${n}="";"";SEERRO(PROCV(A${n};Cardápio!$A$2:$B$100;2;FALSO);"?"))`, { fmt: 'brl' });
+    set(vendas, E(3, l), `=SE(A${n}="";"";B${n}*C${n})`, { fmt: 'brl' });
+  }
+
+  const caixa = novaFolha('Caixa');
+  caixa.larg = { A: 170, B: 130 };
+  set(caixa, 'A1', 'Resumo do dia', { b: true });
+  set(caixa, 'B1', '=HOJE()', { al: 'r' });
+  [['Total vendido', '=SOMA(Vendas!D2:D41)'], ['Pix', '=SOMASE(Vendas!E2:E41;"Pix";Vendas!D2:D41)'], ['Cartão', '=SOMASE(Vendas!E2:E41;"Cartão";Vendas!D2:D41)'],
+   ['Dinheiro', '=SOMASE(Vendas!E2:E41;"Dinheiro";Vendas!D2:D41)'], ['Itens vendidos', '=SOMA(Vendas!B2:B41)']].forEach((r, i) => {
+    set(caixa, E(0, i + 2), r[0], i === 0 ? { b: true } : null);
+    set(caixa, E(1, i + 2), r[1], i === 4 ? null : Object.assign({ fmt: 'brl' }, i === 0 ? { b: true, bg: '#fff3b0' } : {}));
+  });
+
+  const est = novaFolha('Estoque');
+  est.fixar = true; est.larg = { A: 150, B: 80, C: 80, D: 80, E: 100 };
+  ['Produto', 'Entrada', 'Vendido', 'Sobra', 'Situação'].forEach((v, c) => set(est, E(c, 0), v, B));
+  [['Cerveja 600ml', '48'], ['Cerveja lata', '72'], ['Chopp', '50'], ['Refrigerante', '24'], ['Água', '24']].forEach((r, i) => {
+    const n = i + 2;
+    set(est, E(0, i + 1), r[0]); set(est, E(1, i + 1), r[1]);
+    set(est, E(2, i + 1), `=SOMASE(Vendas!$A$2:$A$41;A${n};Vendas!$B$2:$B$41)`);
+    set(est, E(3, i + 1), `=B${n}-C${n}`);
+    set(est, E(4, i + 1), `=SE(D${n}<=5;"Repor";"OK")`);
+  });
+  p.folhas = [vendas, card, est, caixa];
+  return p;
+}
+
+// ===================== início =====================
+$('#btDesfazer').onclick = () => { if (editando) cancelar(); desfazer(); };
+$('#btRefazer').onclick = () => { if (editando) cancelar(); refazer(); };
+(function iniciar() {
+  const atual = ler(CHAVE_ATUAL, null);
+  let p = atual && ler(CHAVE_PASTA(atual), null);
+  if (!p) { const ind = ler(CHAVE_INDICE, []); if (ind[0]) p = ler(CHAVE_PASTA(ind[0].id), null); }
+  if (!p) p = modeloBar();
+  abrirPasta(p);
+  if (ANDROID) window.receberAndroid();
+})();
+</script>
+</body>
+</html>

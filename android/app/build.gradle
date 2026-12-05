@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// número da versão vem do GitHub Actions (cada build é uma versão nova)
+def numeroBuild = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'io.github.ulyssesbebem.planilhabar'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.ulyssesbebem.planilhabar'
+        minSdk 24
+        targetSdk 35
+        versionCode numeroBuild
+        versionName "1.${numeroBuild}"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../assinatura.jks')
+            storePassword 'planilhabar123'
+            keyAlias 'planilhabar'
+            keyPassword 'planilhabar123'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // a planilha (HTML + JS) é copiada para cá antes do build
+    sourceSets {
+        main {
+            assets.srcDirs = ['build/web-assets']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core:1.13.1'
+}
+
+// copia o app web da raiz do repositório para dentro do APK
+tasks.register('copiarWeb', Copy) {
+    from('../..') {
+        include 'index.html', 'motor.js', 'manifest.json', 'icons/**', 'vendor/**'
+    }
+    into 'build/web-assets/web'
+}
+preBuild.dependsOn 'copiarWeb'
