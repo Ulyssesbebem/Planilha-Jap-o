@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "application/vnd.ms-excel",
             "application/vnd.oasis.opendocument.spreadsheet",
+            "application/vnd.ms-excel.sheet.macroEnabled.12",
             "text/csv", "text/comma-separated-values", "text/plain",
             "application/octet-stream"
     };
@@ -257,7 +258,7 @@ public class MainActivity extends Activity {
         if (nome == null) nome = u.getLastPathSegment();
         if (nome == null || nome.isEmpty()) nome = "planilha.xlsx";
         String tipo = getContentResolver().getType(u);
-        if (!nome.matches("(?i).*\\.(xlsx|xls|ods|csv)$")) {
+        if (!nome.matches("(?i).*\\.(xlsx|xlsm|xls|ods|csv)$")) {
             if (tipo != null && tipo.contains("csv")) nome += ".csv";
             else if (tipo != null && tipo.contains("ms-excel")) nome += ".xls";
             else if (tipo != null && tipo.contains("opendocument")) nome += ".ods";
