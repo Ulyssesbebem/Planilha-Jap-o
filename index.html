@@ -15,7 +15,8 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texto); background: #fff; overscroll-behavior: none; }
-  body { display: flex; flex-direction: column; overflow: hidden; }
+  html { overflow: hidden; }
+  body { display: flex; flex-direction: column; overflow: hidden; position: fixed; inset: 0; width: 100%; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
   #topo { display: flex; align-items: center; gap: 4px; padding: 6px; background: var(--verde); color: #fff; flex: none; }
@@ -853,7 +854,33 @@ grade.addEventListener('pointermove', e => {
   ancora = { ...arrasto }; sel = p;
   pintarSelecao();
 });
-window.addEventListener('pointerup', () => { arrasto = null; });
+window.addEventListener('pointerup', () => { arrasto = null; arrastoF = null; });
+// mouse durante a fórmula: clicar insere a célula; arrastar vira intervalo (F3:F6), como no Excel
+let arrastoF = null;
+grade.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || !ehFormulaEmEdicao() || !podeInserirRef()) return;
+  const td = e.target.closest('td[data-c]'); if (!td) return;
+  const p = mestreDe(+td.dataset.c, +td.dataset.l);
+  inserirReferencia(p.c, p.l);
+  arrastoF = { c: p.c, l: p.l, fi: pasta.ativa };
+  arrastou = true; // o clique que vem depois não insere de novo
+});
+grade.addEventListener('pointermove', e => {
+  if (!arrastoF || !(e.buttons & 1) || !editando || !refInserida || pasta.ativa !== arrastoF.fi) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const td = el && el.closest && el.closest('td[data-c]'); if (!td) return;
+  const c = +td.dataset.c, l = +td.dataset.l;
+  const c1 = Math.min(arrastoF.c, c), c2 = Math.max(arrastoF.c, c), l1 = Math.min(arrastoF.l, l), l2 = Math.max(arrastoF.l, l);
+  let ref = c1 === c2 && l1 === l2 ? E(c1, l1) : E(c1, l1) + ':' + E(c2, l2);
+  if (pasta.ativa !== edicao.fi) ref = Motor.citarFolha(folha().nome) + '!' + ref;
+  const v = ent.value;
+  const novo = v.slice(0, refInserida.ini) + ref;
+  if (v.slice(refInserida.ini, refInserida.fim) === ref) return;
+  ent.value = novo + v.slice(refInserida.fim);
+  refInserida = { ini: refInserida.ini, fim: novo.length };
+  ent.setSelectionRange(novo.length, novo.length);
+  espelhar(); colorirRefs();
+});
 grade.addEventListener('click', e => {
   const td = e.target.closest('td[data-c]');
   const thc = e.target.closest('th[data-cc]');
@@ -2098,6 +2125,10 @@ function modeloBar() {
   p.folhas = [vendas, card, est, caixa];
   return p;
 }
+
+// a página nunca deve rolar de lado (só a grade rola)
+window.addEventListener('scroll', () => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); });
+document.body.addEventListener('scroll', () => { if (document.body.scrollLeft || document.body.scrollTop) { document.body.scrollLeft = 0; document.body.scrollTop = 0; } });
 
 // ===================== início =====================
 $('#btDesfazer').onclick = () => { if (editando) cancelar(); desfazer(); };
