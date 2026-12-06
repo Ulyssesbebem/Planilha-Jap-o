@@ -464,6 +464,7 @@ function linhasOcultas() {
 }
 
 function pintarValores() {
+  limparRefs(true);
   const f = folha(), fi = pasta.ativa, id = idFolha(fi);
   let vals = [];
   try { vals = hf.getSheetValues(id); } catch (e) {}
@@ -495,6 +496,7 @@ function pintarValores() {
   const ocultas = linhasOcultas();
   trs.forEach((tr, l) => tr.classList.toggle('oculta', ocultas.has(l)));
   pintarSelecao();
+  if (editando) { espelhar(); colorirRefs(); }
 }
 
 function mestreDe(c, l) { const m = mescla.coberta[E(c, l)]; return m ? Motor.lerEndereco(m) : { c, l }; }
@@ -624,6 +626,7 @@ function iniciarEdicao(textoInicial) {
     pintarSelecao();
   }
   espelhar();
+  colorirRefs();
   ent.focus();
   const fim = ent.value.length;
   try { ent.setSelectionRange(fim, fim); } catch (e) {}
@@ -712,12 +715,95 @@ function cancelar() {
   pintarValores();
 }
 
-let refsMarcadas = [];
-function limparRefs() { refsMarcadas.forEach(td => td.classList.remove('refd')); refsMarcadas = []; }
-function marcarRefs(c1, l1, c2, l2) {
+// ---------- referências coloridas (como no Excel) ----------
+const CORES_REF = ['#1f5fd6', '#d9302c', '#7b2fbe', '#1f8a3c', '#c86400', '#c2255c', '#0b7f8f', '#6d4c41'];
+let refsMarcadas = new Map(); // td -> estilo original
+function limparRefs(semRestaurar) {
+  if (!semRestaurar) for (const [td, st] of refsMarcadas) { if (st === null) td.removeAttribute('style'); else td.setAttribute('style', st); td.classList.remove('refd'); }
+  refsMarcadas = new Map();
+}
+function marcarRefs() { colorirRefs(); }
+// lê as referências da fórmula em edição: [{txt, ini, fim, cor, folha, c1,l1,c2,l2}]
+function refsDaFormula(f) {
+  if (!f.startsWith('=')) return [];
+  let tokens;
+  try { tokens = Motor.tokenizar(f.slice(1)); }
+  catch (e) { try { tokens = Motor.tokenizar(f.slice(1).replace(/"[^"]*$/, '')); } catch (e2) { return []; } }
+  const out = [], cores = new Map();
+  let pos = 1;
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k];
+    if (!['ref', 'cint', 'lint'].includes(t.tipo)) continue;
+    let txt = t.txt, ini = f.indexOf(t.txt, pos);
+    if (ini < 0) continue;
+    let fim = ini + txt.length, a = null;
+    if (t.tipo === 'ref') {
+      const e1 = Motor.lerEndereco(t.v);
+      let e2 = e1;
+      const t2 = tokens[k + 1], t3 = tokens[k + 2];
+      if (t2 && t2.tipo === 'dp' && t3 && t3.tipo === 'ref' && t3.folha === undefined) {
+        const i3 = f.indexOf(t3.txt, fim);
+        if (i3 >= 0) { e2 = Motor.lerEndereco(t3.v); fim = i3 + t3.txt.length; k += 2; }
+      }
+      a = { c1: Math.min(e1.c, e2.c), l1: Math.min(e1.l, e2.l), c2: Math.max(e1.c, e2.c), l2: Math.max(e1.l, e2.l) };
+    } else if (t.tipo === 'cint') {
+      const [x, y] = t.v.replace(/\$/g, '').split(':').map(Motor.colParaNum);
+      a = { c1: Math.min(x, y), c2: Math.max(x, y), l1: 0, l2: Infinity };
+    } else {
+      const [x, y] = t.v.replace(/\$/g, '').split(':').map(n => +n - 1);
+      a = { c1: 0, c2: Infinity, l1: Math.min(x, y), l2: Math.max(x, y) };
+    }
+    const chave = (t.folha || '').toLowerCase() + '!' + f.slice(ini, fim).replace(/\$/g, '').toUpperCase().replace(/^.*!/, '');
+    if (!cores.has(chave)) cores.set(chave, CORES_REF[cores.size % CORES_REF.length]);
+    out.push({ ini, fim, cor: cores.get(chave), folha: t.folha, ...a });
+    pos = fim;
+  }
+  return out;
+}
+function colorirRefs() {
   limparRefs();
-  for (let l = Math.min(l1, l2); l <= Math.max(l1, l2); l++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) {
-    const td = tds[l] && tds[l][c]; if (td) { td.classList.add('refd'); refsMarcadas.push(td); }
+  if (!editando || !edicao) return;
+  const f = ent.value;
+  const refs = refsDaFormula(f);
+  const nomeAtual = folha().nome.toLowerCase();
+  const fo = folha();
+  const marcas = new Map(); // td -> {sh: [], bg: []}
+  // intervalos maiores primeiro, para as células avulsas ficarem por cima
+  const ordem = refs.map((r, i) => ({ r, i, tam: (Math.min(r.l2, 1e4) - r.l1 + 1) * (Math.min(r.c2, 1e4) - r.c1 + 1) })).sort((a, b) => b.tam - a.tam || a.i - b.i);
+  for (const { r } of ordem) {
+    const alvo = r.folha === undefined ? pasta.ativa === edicao.fi : r.folha.toLowerCase() === nomeAtual;
+    if (!alvo) continue;
+    const l2 = Math.min(r.l2, fo.linhas - 1), c2 = Math.min(r.c2, fo.cols - 1);
+    for (let l = r.l1; l <= l2; l++) for (let c = r.c1; c <= c2; c++) {
+      const td = tds[l] && tds[l][c]; if (!td) continue;
+      if (l === edicao.l && c === edicao.c && pasta.ativa === edicao.fi) continue;
+      if (!marcas.has(td)) marcas.set(td, { sh: [], bg: [] });
+      const m = marcas.get(td);
+      // as bordas das referências por cima vêm primeiro na lista (ficam na frente)
+      const sh = [];
+      if (l === r.l1) sh.push(`inset 0 2px 0 ${r.cor}`);
+      if (l === r.l2) sh.push(`inset 0 -2px 0 ${r.cor}`);
+      if (c === r.c1) sh.push(`inset 2px 0 0 ${r.cor}`);
+      if (c === r.c2) sh.push(`inset -2px 0 0 ${r.cor}`);
+      m.sh.unshift(...sh);
+      m.bg.unshift(`linear-gradient(${r.cor}1c,${r.cor}1c)`);
+    }
+  }
+  for (const [td, m] of marcas) {
+    refsMarcadas.set(td, td.getAttribute('style'));
+    const base = td.getAttribute('style') || '';
+    td.setAttribute('style', base + `;background-image:${m.bg.join(',')};` + (m.sh.length ? `box-shadow:${m.sh.join(',')};` : ''));
+  }
+  // na célula em edição, as referências aparecem coloridas no texto
+  if (pasta.ativa === edicao.fi) {
+    const td = tds[edicao.l] && tds[edicao.l][edicao.c];
+    const sp = td && td.firstElementChild;
+    if (sp && sp.tagName === 'SPAN') {
+      if (!refs.length) { sp.textContent = f; return; }
+      let h = '', p = 0;
+      for (const r of refs) { h += esc(f.slice(p, r.ini)) + `<b style="color:${r.cor};font-weight:600">${esc(f.slice(r.ini, r.fim))}</b>`; p = r.fim; }
+      sp.innerHTML = h + esc(f.slice(p));
+    }
   }
 }
 function inserirReferencia(c, l) {
@@ -733,9 +819,8 @@ function inserirReferencia(c, l) {
   ent.setSelectionRange(novo.length, novo.length);
   refInserida = { ini: anterior.length, fim: novo.length };
   const intervalo = /([A-Z]{1,3}\d+):$/i.exec(anterior);
-  if (intervalo && pasta.ativa === edicao.fi) { const e = Motor.lerEndereco(intervalo[1]); marcarRefs(e.c, e.l, c, l); }
-  else marcarRefs(c, l, c, l);
   espelhar();
+  colorirRefs();
 }
 function podeInserirRef() {
   const v = ent.value;
@@ -788,7 +873,7 @@ grade.addEventListener('click', e => {
 
 // ---------- barra de fórmula ----------
 ent.addEventListener('focus', () => { if (!editando) iniciarEdicao(); });
-ent.addEventListener('input', () => { refInserida = null; limparRefs(); atualizarModoFormula(); espelhar(); });
+ent.addEventListener('input', () => { refInserida = null; atualizarModoFormula(); espelhar(); colorirRefs(); });
 ent.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); confirmar(true, true); }
   else if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
@@ -809,6 +894,7 @@ function inserirTexto(ins) {
   refInserida = null;
   atualizarModoFormula();
   espelhar();
+  colorirRefs();
   ent.focus();
 }
 $('#atalhos').addEventListener('click', e => { const b = e.target.closest('button[data-ins]'); if (b) inserirTexto(b.dataset.ins); });
