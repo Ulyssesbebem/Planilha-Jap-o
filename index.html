@@ -68,6 +68,10 @@
   td.lis { position: relative; }
   td.lis.ativa::after { content: '▼'; position: absolute; right: 3px; bottom: 2px; font-size: 9px; color: var(--verde); }
   tr.oculta { display: none; }
+  td.vivo { overflow: visible; position: relative; z-index: 7; outline: 2px solid var(--verde); outline-offset: -2px; }
+  td.vivo span { position: relative; z-index: 8; background: #fffbe6; padding: 0 3px; margin-left: -3px; box-shadow: 0 0 0 2px var(--verde); border-radius: 2px; display: inline-block; min-width: calc(100% + 6px); line-height: 28px; text-align: left; color: var(--texto); font-weight: 400; font-style: normal; }
+  td.vivo span::after { content: '|'; color: var(--verde); font-weight: 700; animation: pisca 1s steps(1) infinite; }
+  @keyframes pisca { 50% { opacity: 0; } }
   .addCol { color: var(--verde); font-size: 16px !important; }
   #maisLinhas { margin: 10px 0 30px 46px; padding: 10px 16px; border-radius: 10px; background: var(--verdeclaro); color: var(--verde); font-weight: 600; font-size: 14px; }
 
@@ -619,11 +623,21 @@ function iniciarEdicao(textoInicial) {
     ancora = null; modoIntervalo = false;
     pintarSelecao();
   }
+  espelhar();
   ent.focus();
   const fim = ent.value.length;
   try { ent.setSelectionRange(fim, fim); } catch (e) {}
   refInserida = null;
   atualizarModoFormula();
+}
+// mostra o que está sendo digitado dentro da própria célula
+function espelhar() {
+  if (!editando || !edicao || pasta.ativa !== edicao.fi) return;
+  const td = tds[edicao.l] && tds[edicao.l][edicao.c]; if (!td) return;
+  td.classList.add('vivo');
+  let sp = td.firstElementChild;
+  if (!sp || sp.tagName !== 'SPAN') { td.textContent = ''; sp = document.createElement('span'); td.appendChild(sp); }
+  sp.textContent = ent.value;
 }
 function atualizarModoFormula() { document.body.classList.toggle('formula', editando && (ent.value.trim().startsWith('=') || ent.value === '')); }
 
@@ -695,7 +709,7 @@ function cancelar() {
   if (pasta.ativa !== fi) { pasta.ativa = fi; desenharAbas(); desenharGrade(); }
   sel = { c, l };
   ent.blur();
-  pintarSelecao();
+  pintarValores();
 }
 
 let refsMarcadas = [];
@@ -721,6 +735,7 @@ function inserirReferencia(c, l) {
   const intervalo = /([A-Z]{1,3}\d+):$/i.exec(anterior);
   if (intervalo && pasta.ativa === edicao.fi) { const e = Motor.lerEndereco(intervalo[1]); marcarRefs(e.c, e.l, c, l); }
   else marcarRefs(c, l, c, l);
+  espelhar();
 }
 function podeInserirRef() {
   const v = ent.value;
@@ -773,7 +788,7 @@ grade.addEventListener('click', e => {
 
 // ---------- barra de fórmula ----------
 ent.addEventListener('focus', () => { if (!editando) iniciarEdicao(); });
-ent.addEventListener('input', () => { refInserida = null; limparRefs(); atualizarModoFormula(); });
+ent.addEventListener('input', () => { refInserida = null; limparRefs(); atualizarModoFormula(); espelhar(); });
 ent.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); confirmar(true, true); }
   else if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
@@ -793,6 +808,7 @@ function inserirTexto(ins) {
   ent.setSelectionRange(p, p);
   refInserida = null;
   atualizarModoFormula();
+  espelhar();
   ent.focus();
 }
 $('#atalhos').addEventListener('click', e => { const b = e.target.closest('button[data-ins]'); if (b) inserirTexto(b.dataset.ins); });
