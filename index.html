@@ -617,7 +617,7 @@ const ehFormulaEmEdicao = () => editando && ent.value.trim().startsWith('=');
 function iniciarEdicao(textoInicial) {
   if (!editando) {
     editando = true;
-    edicao = { fi: pasta.ativa, c: sel.c, l: sel.l };
+    edicao = { fi: pasta.ativa, c: sel.c, l: sel.l, modo: 'editar' };
     const cel = folha().celulas[E(sel.c, sel.l)];
     textoOriginal = cel && cel.v !== undefined ? cel.v : '';
     ent.value = textoInicial !== undefined ? textoInicial : textoOriginal;
@@ -834,6 +834,26 @@ function podeInserirRef() {
 let ultimoToque = { t: 0, c: -1, l: -1 };
 const grade = $('#grade');
 ['mousedown', 'pointerdown'].forEach(ev => grade.addEventListener(ev, e => { if (ehFormulaEmEdicao()) e.preventDefault(); }));
+// ---------- mouse: arrastar para selecionar ----------
+let tipoPonteiro = 'touch', arrasto = null, arrastou = false;
+grade.addEventListener('pointerdown', e => {
+  tipoPonteiro = e.pointerType;
+  arrastou = false;
+  if (e.pointerType !== 'mouse' || e.button !== 0 || editando || e.shiftKey) return;
+  const td = e.target.closest('td[data-c]'); if (!td) return;
+  arrasto = mestreDe(+td.dataset.c, +td.dataset.l);
+});
+grade.addEventListener('pointermove', e => {
+  if (!arrasto || !(e.buttons & 1)) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const td = el && el.closest && el.closest('td[data-c]'); if (!td) return;
+  const p = mestreDe(+td.dataset.c, +td.dataset.l);
+  if (!arrastou && p.c === arrasto.c && p.l === arrasto.l) return;
+  if (!arrastou) { if (editando) confirmar(false); arrastou = true; modoIntervalo = false; }
+  ancora = { ...arrasto }; sel = p;
+  pintarSelecao();
+});
+window.addEventListener('pointerup', () => { arrasto = null; });
 grade.addEventListener('click', e => {
   const td = e.target.closest('td[data-c]');
   const thc = e.target.closest('th[data-cc]');
@@ -841,9 +861,11 @@ grade.addEventListener('click', e => {
   if (thc && !editando) { menuColuna(+thc.dataset.cc); return; }
   if (thl && !editando) { menuLinha(+thl.dataset.ll); return; }
   if (!td) return;
+  if (arrastou) { arrastou = false; return; }
   let c = +td.dataset.c, l = +td.dataset.l;
   ({ c, l } = mestreDe(c, l));
 
+  if (e.shiftKey && !editando) { if (!ancora) ancora = { ...sel }; sel = { c, l }; pintarSelecao(); return; }
   if (editando) {
     if (ehFormulaEmEdicao() && podeInserirRef()) { inserirReferencia(c, l); ent.focus(); return; }
     confirmar(false);
@@ -864,10 +886,107 @@ grade.addEventListener('click', e => {
   const f = folha();
   // célula de cabeçalho do filtro: abre o filtro da coluna
   if (mesma && f.filtro && l === f.filtro.l && c >= f.filtro.c1 && c <= f.filtro.c2) { janelaFiltroColuna(c); return; }
-  if (duplo || mesma) {
+  // com mouse, editar só com duplo clique (como no Excel); no toque, tocar de novo também edita
+  if (duplo || (mesma && tipoPonteiro !== 'mouse')) {
     const cel = f.celulas[E(c, l)];
     if (cel && cel.lista) janelaEscolherDaLista(c, l);
     else iniciarEdicao();
+  }
+});
+
+// ---------- teclado físico (tablet com teclado, Chromebook, PC) ----------
+let teclado = false;
+const SETAS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+function notarTeclado(e) {
+  // teclados virtuais do Android mandam "Unidentified"/229 nas letras; teclado físico manda a letra
+  if (e.key && e.key.length === 1 && e.keyCode !== 229 && !e.isComposing) teclado = true;
+}
+function moverSel(dc, dl, estender) {
+  const f = folha();
+  if (estender) { if (!ancora) ancora = { ...sel }; }
+  else ancora = null;
+  modoIntervalo = false;
+  let { c, l } = sel;
+  const m = !estender && mescla.mestre[E(c, l)];
+  const passoL = dl > 0 && m ? m.rs : 1, passoC = dc > 0 && m ? m.cs : 1;
+  c = c + dc * (dc > 0 ? passoC : 1); l = l + dl * (dl > 0 ? passoL : 1);
+  const ocultas = linhasOcultas();
+  while (dl && ocultas.has(l) && l > 0 && l < f.linhas) l += dl;
+  c = Math.max(0, c); l = Math.max(0, l);
+  if (l >= f.linhas) { f.linhas = l + 50; sel = { c: Math.min(c, f.cols - 1), l }; desenharGrade(); }
+  if (c >= f.cols) { if (f.cols < 300) { f.cols = c + 5; sel = { c, l }; desenharGrade(); } else c = f.cols - 1; }
+  if (!estender) ({ c, l } = mestreDe(c, l));
+  sel = { c, l };
+  pintarSelecao(); rolarAte(c, l);
+}
+function selecionarTudo() {
+  const f = folha();
+  ancora = { c: 0, l: 0 }; sel = { c: Math.max(0, ultimaColunaUsada(f)), l: Math.max(0, ultimaLinhaUsada(f)) };
+  pintarSelecao();
+}
+document.addEventListener('keydown', e => {
+  notarTeclado(e);
+  const janelaAberta = $('#fundo').classList.contains('aberto');
+  if (janelaAberta) { if (e.key === 'Escape') { e.preventDefault(); fecharJanela(); } return; }
+  if (e.target === ent || (e.target.tagName === 'INPUT' && e.target.type !== 'file')) return;
+  if (editando) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (ctrl) {
+    const k = e.key.toLowerCase();
+    const acoes = {
+      c: () => copiar(false), x: () => copiar(true), v: () => $('#fColar').onclick(), z: () => desfazer(), y: () => refazer(),
+      b: () => alternar('b'), n: () => alternar('b'), i: () => alternar('i'), u: () => alternar('u'), s: () => alternar('u'),
+      a: () => selecionarTudo(), home: () => { ancora = null; sel = { c: 0, l: 0 }; pintarSelecao(); rolarAte(0, 0); }
+    };
+    if (k === 'z' && e.shiftKey) { e.preventDefault(); refazer(); return; }
+    if (SETAS[e.key]) {
+      // Ctrl+seta: vai até o fim dos dados
+      e.preventDefault();
+      const f = folha(), [dc, dl] = SETAS[e.key];
+      let { c, l } = sel;
+      const temV = (cc, ll) => { const x = f.celulas[E(cc, ll)]; return !!(x && x.v !== undefined && x.v !== ''); };
+      const dentro = (cc, ll) => cc >= 0 && ll >= 0 && cc < f.cols && ll < f.linhas;
+      if (temV(c, l) && dentro(c + dc, l + dl) && temV(c + dc, l + dl)) { while (dentro(c + dc, l + dl) && temV(c + dc, l + dl)) { c += dc; l += dl; } }
+      else { c += dc; l += dl; while (dentro(c, l) && !temV(c, l)) { c += dc; l += dl; } if (!dentro(c, l)) { c = Math.max(0, Math.min(c - dc, f.cols - 1)); l = Math.max(0, Math.min(l - dl, f.linhas - 1)); } }
+      moverSel(c - sel.c, l - sel.l, e.shiftKey);
+      return;
+    }
+    if (acoes[k]) { e.preventDefault(); acoes[k](); }
+    return;
+  }
+  if (SETAS[e.key]) { e.preventDefault(); moverSel(...SETAS[e.key], e.shiftKey); return; }
+  switch (e.key) {
+    case 'Delete': case 'Backspace': {
+      e.preventDefault();
+      const a = areaSel(), f = folha();
+      let tem = false;
+      for (let l = a.l1; l <= a.l2 && !tem; l++) for (let c = a.c1; c <= a.c2; c++) { const x = f.celulas[E(c, l)]; if (x && x.v !== undefined) { tem = true; break; } }
+      if (tem) aplicarConteudo(c => { delete c.v; });
+      return;
+    }
+    case 'Enter': {
+      e.preventDefault();
+      if (ancora) { moverSel(0, e.shiftKey ? -1 : 1, false); return; }
+      moverSel(0, e.shiftKey ? -1 : 1, false); return;
+    }
+    case 'Tab': e.preventDefault(); moverSel(e.shiftKey ? -1 : 1, 0, false); return;
+    case 'F2': {
+      e.preventDefault();
+      const cel = folha().celulas[E(sel.c, sel.l)];
+      if (cel && cel.lista) janelaEscolherDaLista(sel.c, sel.l); else iniciarEdicao();
+      return;
+    }
+    case 'Escape': if (ancora || modoIntervalo || area) { ancora = null; modoIntervalo = false; pintarSelecao(); } return;
+    case 'Home': e.preventDefault(); moverSel(-sel.c, 0, e.shiftKey); return;
+    case 'PageDown': e.preventDefault(); moverSel(0, 15, e.shiftKey); return;
+    case 'PageUp': e.preventDefault(); moverSel(0, -Math.min(15, sel.l), e.shiftKey); return;
+  }
+  if (e.key.length === 1 && !e.altKey) {
+    // começar a digitar substitui o conteúdo, como no Excel
+    e.preventDefault();
+    if (ancora) { ancora = null; pintarSelecao(); }
+    iniciarEdicao(e.key);
+    edicao.modo = 'digitando';
   }
 });
 
@@ -875,9 +994,14 @@ grade.addEventListener('click', e => {
 ent.addEventListener('focus', () => { if (!editando) iniciarEdicao(); });
 ent.addEventListener('input', () => { refInserida = null; atualizarModoFormula(); espelhar(); colorirRefs(); });
 ent.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); confirmar(true, true); }
+  notarTeclado(e);
+  if (e.key === 'Enter') { e.preventDefault(); if (e.shiftKey) { confirmar(false); moverSel(0, -1, false); } else confirmar(true, !teclado); }
   else if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
-  else if (e.key === 'Tab') { e.preventDefault(); confirmar(false); sel.c = Math.min(sel.c + 1, folha().cols - 1); pintarSelecao(); }
+  else if (e.key === 'Tab') { e.preventDefault(); confirmar(false); moverSel(e.shiftKey ? -1 : 1, 0, false); }
+  else if (edicao && edicao.modo === 'digitando' && !ehFormulaEmEdicao() && SETAS[e.key]) {
+    // digitando por cima (como no Excel): a seta confirma e anda
+    e.preventDefault(); confirmar(false); moverSel(...SETAS[e.key], false);
+  }
 });
 for (const el of [$('#ok'), $('#cancela'), $('#atalhos')]) ['mousedown', 'pointerdown'].forEach(ev => el.addEventListener(ev, e => e.preventDefault()));
 ['mousedown', 'pointerdown'].forEach(ev => $('#abas').addEventListener(ev, e => { if (ehFormulaEmEdicao()) e.preventDefault(); }));
@@ -1072,7 +1196,7 @@ function copiar(recortar) {
   for (let l = a.l1; l <= a.l2; l++) { const linha = []; for (let c = a.c1; c <= a.c2; c++) { const x = f.celulas[E(c, l)]; linha.push(x ? JSON.parse(JSON.stringify(x)) : null); } celulas.push(linha); }
   area = { fi: pasta.ativa, ...a, celulas, recortar };
   const txt = celulas.map((ln, i) => ln.map((x, j) => textoCelula(pasta.ativa, a.c1 + j, a.l1 + i)).join('\t')).join('\n');
-  try { if (ANDROID && Android.copiar) Android.copiar(txt); else if (navigator.clipboard) navigator.clipboard.writeText(txt); } catch (e) {}
+  try { if (ANDROID && Android.copiar) Android.copiar(txt); else if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {}); } catch (e) {}
   aviso((recortar ? 'Recortado' : 'Copiado') + ': ' + $('#nomeCel').textContent + '. Escolha onde colar.');
   ancora = null; pintarSelecao();
 }
